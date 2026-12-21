@@ -16,11 +16,11 @@ using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("WebNet")]
 [assembly: AssemblyDescription("WebNet 设备互联")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 namespace WebNet {
-    internal sealed class App {
+    internal sealed partial class App {
         internal Window window;
         internal T Get<T>(string name) where T:class { return (T)window.FindName(name); }
         TextBlock Label(string name) { return Get<TextBlock>(name); }
@@ -39,7 +39,7 @@ namespace WebNet {
         string current="/";
         CancellationTokenSource pending;
         bool refreshing,changing,closed;
-        readonly DispatcherTimer ticker=new DispatcherTimer{ Interval=TimeSpan.FromSeconds(8) };
+        readonly DispatcherTimer ticker=new DispatcherTimer{ Interval=TimeSpan.FromSeconds(4) };
         static Brush Color(string hex){return (Brush)new BrushConverter().ConvertFromString(hex);}
         void Say(string message,bool error=false) {
             Label("Notice").Text=message;
@@ -63,15 +63,22 @@ namespace WebNet {
         }
         void Detail() {
             var p=Peer;
-            Label("Title").Text=page==3?"使用指南":p==null?"选择设备":p.Name;
+            Label("Title").Text=page==3?"使用指南":p==null?(here==null?"欢迎使用 WebNet":"选择设备"):p.Name;
             Label("PeerIcon").Text=page==3?"\uE897":p==null?"\uE772":p.Symbol;
-            Label("PeerState").Text=page==3?"WebNet   /   1.0.0":p==null?"在左侧选择设备，或使用 RustDesk 数字 ID。":p.Online?"●  在线":"●  离线";
+            Label("PeerState").Text=page==3?"WebNet   /   2.0.0":p==null?(here==null?"一个应用，连接设备、远程控制和访问文件。":"选择左侧设备即可开始。"):p.Online?"●  在线":"●  离线";
             Label("PeerState").Foreground=Color(page!=3 && p!=null && p.Online?"#0B7A40":"#59626D");
-            Label("PeerInfo").Text=page==3 || p==null?"":"     ·     "+p.Platform+"     ·     "+p.Address;
+            Label("PeerInfo").Text=page==3 || p==null?"":"     ·     "+p.Platform+"     ·     "+p.Address+(String.IsNullOrEmpty(p.Route)?"":"     ·     "+p.Route);
             Btn("CopyPeer").Visibility=page==3?Visibility.Collapsed:Visibility.Visible;
             Label("PeerIP").Text=p==null?"—":p.Address;
             Label("Dns").Text=p==null || String.IsNullOrEmpty(p.DNSName)?"—":p.DNSName.TrimEnd('.');
             Label("Dns").ToolTip=Label("Dns").Text;
+            bool ready=p!=null && here!=null;
+            Get<FrameworkElement>("Identity").Visibility=ready?Visibility.Visible:Visibility.Collapsed;
+            Get<FrameworkElement>("Intro").Visibility=ready?Visibility.Collapsed:Visibility.Visible;
+            Label("IntroTitle").Text=here==null?"连接你的设备":"等待另一台设备加入";
+            Label("IntroText").Text=here==null?"首次使用将打开 Tailscale 官方登录页。无需安装其他应用。":"在另一台设备上打开 WebNet，使用同一账号登录。";
+            Btn("Join").Content=here==null?"登录并连接":"刷新设备";
+            RemoteControls();
         }
         void Search() {
             string q=Box("Search").Text.Trim();
@@ -94,9 +101,9 @@ namespace WebNet {
             for(int i=0;i<4;i++) {int index=i; Click("Nav"+i,()=>Page(index));}
             Click("ToFiles",()=>Page(1)); Click("ToShare",()=>Page(2));
             Click("CopyLocal",()=>Copy(here)); Click("CopyPeer",()=>Copy(RequirePeer().Address));
-            Click("GetTS",()=>Net.Open(Net.TSUrl)); Click("GetRD",()=>Net.Open(Net.RDUrl)); Click("GetTwig",()=>Net.Open(Net.TwigUrl));
-            Click("ManageTS",Net.OpenTailscale); Click("OpenRD",()=>Remote(false)); Click("Remote",()=>Remote(true));
-            Box("RemoteID").TextChanged+=(s,e)=>Label("RemoteHint").Visibility=Box("RemoteID").Text.Length>0?Visibility.Hidden:Visibility.Visible;
+            Click("Probe",Probe);Click("Manage",Connect);Click("Join",()=>{if(here==null)Connect();else Refresh(false);});
+            Click("Logout",()=>Disconnect(true));Click("RevokeAll",()=>Revoke(true));
+            Click("Remote",Remote);Click("Host",ToggleHost);Click("Revoke",()=>Revoke(false));
             Click("Connect",Connect); Click("Refresh",()=>Refresh(false));
             Click("Choose",Pick); Click("StartShare",BeginShare); Click("StopShare",()=>Stop("已停止共享，原访问码已失效。"));
             Click("Preset",Preset); Click("Login",Login);
@@ -109,18 +116,18 @@ namespace WebNet {
             Grid.SelectionChanged+=(s,e)=>Controls();
             Box("Find").TextChanged+=(s,e)=>Filter();
             Box("Search").TextChanged+=(s,e)=>Search();
-            Peers.SelectionChanged+=(s,e)=>{if(!changing){Reset();Box("RemoteID").Clear();if(page==3)Page(0);Detail();Controls();}};
+            Peers.SelectionChanged+=(s,e)=>{if(!changing){Reset();if(page==3)Page(0);Detail();Controls();}};
             ticker.Tick+=(s,e)=>Refresh(true);
-            window.Closed+=(s,e)=>{ closed=true;ticker.Stop();if(pending!=null)pending.Cancel();if(share!=null)share.Dispose();};
+            window.Closed+=(s,e)=>{ closed=true;ticker.Stop();if(pending!=null)pending.Cancel();if(share!=null)share.Dispose();CloseRemote();};
             new Flyout(window,Get<Canvas>("FlyoutLayer"),Btn("More"),(group,row)=>{
                 if(group==0) {
                     Page(0);
-                    if(row==0){Box("RemoteID").Clear();Remote(true);}
-                    if(row==1){Box("RemoteID").Focus();Box("RemoteID").SelectAll();}
-                    if(row==2)Remote(false);
+                    if(row==0)Remote();
+                    if(row==1)Btn("Host").Focus();
+                    if(row==2)Revoke(false);
                 } else if(group==1 && row!=2) Page(row+1);
                 else if(group==2 && row==2) Page(3);
-                else try {if(group==1)Copy(RequirePeer().Address);else if(row==0)Net.OpenTailscale();else Net.Open(Net.TwigUrl);}
+                else try {if(group==1)Copy(RequirePeer().Address);else if(row==0)Connect();else Refresh(false);}
                 catch(Exception ex){Error(ex);}
             });
             Page(0); Reset(); Controls();
@@ -129,6 +136,7 @@ namespace WebNet {
             bool free=pending==null, target=Peer!=null && here!=null;
             bool browsing=dav!=null, sharing=share!=null;
             Peers.IsEnabled=Box("Search").IsEnabled=free && !sharing && here!=null;
+            RemoteControls();
             Btn("CopyLocal").IsEnabled=here!=null; Btn("CopyPeer").IsEnabled=target;
             Btn("StartShare").IsEnabled=free && target && folder!=null && !sharing;
             Btn("StopShare").IsEnabled=sharing; Btn("Choose").IsEnabled=!sharing;
@@ -141,7 +149,7 @@ namespace WebNet {
             Btn("Cancel").Visibility=free?Visibility.Collapsed:Visibility.Visible;
         }
         Device RequirePeer() {
-            if(here==null || Peer==null)throw new InvalidOperationException("请先连接 Tailscale 并选择目标设备。");
+            if(here==null || Peer==null)throw new InvalidOperationException("请先连接网络并选择目标设备。");
             return Peer;
         }
         internal void Update(Status fresh) {
@@ -149,6 +157,7 @@ namespace WebNet {
             var ip=fresh!=null && fresh.Connected ? fresh.Self.Address : null;
             var list=ip==null?new List<Device>():fresh.Devices;
             var next=list.FirstOrDefault(p=>old!=null && old.ID==p.ID && old.Address==p.Address);
+            if (here!=ip || (status!=null && status.Self!=null && fresh!=null && fresh.Self!=null && status.Self.ID!=fresh.Self.ID))CloseRemote();
             if (here!=ip || (old!=null && next==null)) {
                 if (pending!=null) pending.Cancel();
                 Reset();
@@ -161,62 +170,88 @@ namespace WebNet {
             Peers.SelectedItem=next ?? (old==null && Peers.Items.Count>0 && Box("Search").Text.Length==0?Peers.Items[0]:null);
             changing=false;
             Detail();
-            Label("Network").Text=here==null?"○   Tailscale 未连接":"●   Tailscale 已连接";
+            string state=status==null?"Stopped":status.BackendState;
+            Label("Network").Text=here!=null?"●   已连接":state=="NeedsLogin"?"○   等待网页登录":state=="NeedsMachineAuth"?"○   等待管理员批准":state=="Starting"?"○   正在连接":"○   未连接";
             Label("Network").Foreground=Color(here==null?"#925100":"#0B7A40");
             Label("Address").Text=here??"—";
             Label("Local").Text=here==null?Environment.MachineName:fresh.Self.Name;
-            Btn("Connect").Content=here==null?(File.Exists(Net.Tailscale)?"连接网络":"安装 Tailscale"):"打开 Tailscale";
+            Btn("Connect").Content=here==null?(state=="NeedsLogin"?"打开登录页":"登录并连接"):"断开网络";
+            Btn("Logout").IsEnabled=here!=null;
             Controls();
         }
         async void Refresh(bool quiet) {
-            if(refreshing || closed) return;
+            if(refreshing || closed || networkBusy) return;
             refreshing=true;
             Btn("Refresh").IsEnabled=false;
             try {
                 var fresh=await Net.Read();
-                if (closed) return;
+                if (closed || networkBusy) return;
+                if(fresh.Connected)Net.Remember();
                 if (!quiet || here==null || share!=null || dav!=null || pending==null) {
                     bool changed=here!=null && !fresh.Connected;
                     if(!quiet || changed || !fresh.Connected || fresh.Self.Address!=here || Peer==null ||
-                       !fresh.Has(here,Peer) || !fresh.Devices.Select(d=>d.ToString()).SequenceEqual(status.Devices.Select(d=>d.ToString())))
+                       !fresh.Has(here,Peer) || !fresh.Devices.Select(d=>d.ToString()+d.ID+d.Trusted+d.Route).SequenceEqual(status.Devices.Select(d=>d.ToString()+d.ID+d.Trusted+d.Route)))
                         Update(fresh);
-                    if(!quiet) Say(here==null?"请打开 Tailscale 完成登录，再刷新设备。":Peer==null?"请选择同一网络中的另一台设备。":"已刷新设备列表。");
+                    if(quiet && fresh.Connected && Label("Notice").Text.Contains("登录"))Say("已连接。请选择另一台安装了 WebNet 的设备。");
+                    if(!quiet) Say(here==null?"选择「登录并连接」，使用同一账号加入网络。":Peer==null?"请选择同一网络中的另一台设备。":"已刷新设备列表。");
                 }
             } catch(Exception ex) {
                 if(!closed) { bool lost=share!=null || here!=null; Update(null); if(!quiet || lost)Error(ex); }
             } finally {refreshing=false;Btn("Refresh").IsEnabled=true;}
         }
-        async void Connect() {
-            Btn("Connect").IsEnabled=false;
+        async void Probe() {
+            if(!Btn("Probe").IsEnabled)return;
             try {
-                if (here!=null || !File.Exists(Net.Tailscale) || status==null || status.BackendState!="Stopped") {
-                    Net.OpenTailscale(); Say("请在官方客户端中完成登录或管理网络连接。"); return;
+                var target=RequirePeer();string local=here;
+                Btn("Probe").IsEnabled=false;Label("Latency").Text="测试中…";
+                var res=await Task.Run(()=>Mesh.Call(new{Op="probe",Local=local,IP=target.Address,ID=target.ID}));
+                if(!closed && here==local && Peer!=null && Peer.ID==target.ID) {
+                    Label("Latency").Text=res.Probe;
+                    Say("已收到 "+target.Name+" 的响应。");
                 }
-                Say("正在请求 Tailscale 连接…");
-                await Net.Connect(); Refresh(false);
-            } catch(Exception ex){Error(ex);}
-            finally {Btn("Connect").IsEnabled=true;}
+            } catch(Exception ex){Label("Latency").Text="";Error(ex);}
+            finally {Btn("Probe").IsEnabled=true;}
         }
-        async void Remote(bool connect) {
+        bool networkBusy;
+        void NetworkBusy(bool busy) {
+            networkBusy=busy;
+            Btn("Connect").IsEnabled=Btn("Manage").IsEnabled=Btn("Join").IsEnabled=!busy;
+        }
+        async void Initialize() {
+            Update(null);
+            if(Net.Remembered) {
+                NetworkBusy(true);
+                try {Say("正在恢复网络连接…");await Net.Start();}
+                catch(Exception ex){Error(ex);}
+                finally {NetworkBusy(false);}
+            }
+            Refresh(false);ticker.Start();
+        }
+        async void Connect() {
+            if(networkBusy)return;
+            if(here!=null){Disconnect(false);return;}
+            NetworkBusy(true);
             try {
-                string id="";
-                if(connect) {
-                    id=Box("RemoteID").Text.Replace(" ","").Trim();
-                    if(id.Length==0) {
-                        var device=RequirePeer();
-                        await Net.Verify(here,device);
-                        if(closed || Peer==null || Peer.ID!=device.ID)return;
-                        id=device.Address;
-                    } else if(!System.Text.RegularExpressions.Regex.IsMatch(id,@"\A[0-9]{6,16}\z"))
-                        throw new ArgumentException("此处请填数字 ID。使用所选设备的地址时请留空。");
-                }
-                Net.Desktop(id);
-                Say(connect?"已向 RustDesk 发送连接请求，请在官方客户端完成授权。":"已启动 RustDesk。");
-            } catch(FileNotFoundException ex) {
-                if (MessageBox.Show(window,ex.Message+"\n是否打开官网下载页？","RustDesk",MessageBoxButton.YesNo)==MessageBoxResult.Yes) {
-                    try { Net.Open(Net.RDUrl); } catch(Exception err){Error(err);}
-                }
+                Say("正在连接内置网络…");
+                await Net.Connect();
+                if(closed)return;
+                var fresh=await Net.Read();
+                Update(fresh);
+                if(fresh.Connected){Net.Remember();Say("网络已连接。");}
+                else Say(fresh.BackendState=="NeedsMachineAuth"?"请让网络管理员批准此设备。":"请在浏览器完成登录，返回后会自动刷新。");
             } catch(Exception ex){Error(ex);}
+            finally {NetworkBusy(false);}
+        }
+        async void Disconnect(bool logout) {
+            if(networkBusy || here==null)return;
+            if(MessageBox.Show(window,logout?"退出账号并清除本机的免确认列表？共享与远控将停止。":"断开后，将停止本机的全部共享与远控连接。",
+                logout?"退出账号":"断开网络",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+            NetworkBusy(true);
+            try {
+                Update(null);await Net.Stop(logout);
+                Say(logout?"已退出账号并清除信任。":"已断开。下次连接可继续使用当前账号。");
+            } catch(Exception ex){Error(ex);}
+            finally {NetworkBusy(false);}
         }
         void Pick() {
             using(var dialog=new Forms.FolderBrowserDialog{Description="选择一个要只读共享的本地子目录",ShowNewFolderButton=false}) {
@@ -232,7 +267,7 @@ namespace WebNet {
                 await Net.Verify(local,p);
                 if(closed || share!=null || here!=local || Peer==null || Peer.ID!=p.ID || dir!=folder)return;
                 string code=Net.Code();
-                share=new Share(dir,local,p.Address,8787,code);
+                share=new Share(dir,local,p.Address,8787,code,p);
                 Label("ShareBadge").Text="●   正在只读共享";Label("ShareBadge").Foreground=Color("#0B7A40");
                 Label("Incoming").Text="正在共享给 "+p.Name;
                 Label("ShareAddress").Text="地址  "+here+"      端口  8787      账号  webnet      访问码如下";
@@ -244,7 +279,7 @@ namespace WebNet {
             if(share!=null)share.Dispose();share=null;
             Label("ShareBadge").Text="●   未开启共享";Label("ShareBadge").Foreground=Color("#5A6069");
             Label("Incoming").Text="共享已关闭";Label("ShareCode").Text="";
-            Label("ShareAddress").Text="开启后，在另一台设备的 WebNet 或 Twig 中填写这里的连接信息。";
+            Label("ShareAddress").Text="开启后，在另一台设备的 WebNet 中填写这里的连接信息。";
             Controls();Say(msg);
         }
         void Preset() {
@@ -254,7 +289,7 @@ namespace WebNet {
             Secret.Clear();Secret.Focus();
         }
         void Reset() {
-            current="/"; items=null;dav=null;Secret.Clear();Box("Find").Clear();
+            Label("Latency").Text="";current="/"; items=null;dav=null;Secret.Clear();Box("Find").Clear();
             Label("PathLabel").Text="未连接";Filter();Controls();
         }
         void Filter() {
@@ -288,7 +323,7 @@ namespace WebNet {
             await Work(ct=>{
                 int port;
                 if(!Int32.TryParse(Box("Port").Text,out port))throw new ArgumentException("请输入数字端口。");
-                return OpenFolder(new Dav(here,RequirePeer().Address,port,Box("User").Text.Trim(),Secret.Password),"/",ct);
+                return OpenFolder(new Dav(here,RequirePeer().Address,port,Box("User").Text.Trim(),Secret.Password,RequirePeer()),"/",ct);
             });
         }
         async void View() {
@@ -329,10 +364,17 @@ namespace WebNet {
         }
         [STAThread]
         static void Main() {
+            bool first;
+            using(var single=new Mutex(true,@"Local\WebNet-Desktop-v2-"+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out first)) {
+            if(!first){MessageBox.Show("WebNet 已经打开。");return;}
             var application=new Application();
             var app=new App();
-            app.window.Loaded+=(s,e)=>{app.Refresh(false);app.ticker.Start();};
+            app.window.Loaded+=(s,e)=>{app.Initialize();};
+            Microsoft.Win32.SystemEvents.SessionSwitch+=app.OnSessionSwitch;
             application.Run(app.window);
+            Microsoft.Win32.SystemEvents.SessionSwitch-=app.OnSessionSwitch;
+            try{Mesh.Call(new{Op="stop"});}catch{}
+            }
         }
     }
 }

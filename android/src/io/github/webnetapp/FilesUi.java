@@ -16,10 +16,11 @@ import java.util.concurrent.*;
 abstract class FilesUi extends Ui {
     static final int SAVE=11;
     final ExecutorService jobs=Executors.newSingleThreadExecutor();
-    EditText peerInput,port,user,password;
+    EditText port,user,password;
+    String peerId="";
     String peer="",path="/";
     DavClient client;
-    Network sessionNetwork;
+    String sessionNetwork;
     boolean busy;
     private DavClient.Entry pendingFile;
     private final List<DavClient.Entry> files=new ArrayList<>(),shown=new ArrayList<>();
@@ -27,10 +28,15 @@ abstract class FilesUi extends Ui {
     private long lastProgress;
     private boolean twig;
     abstract void remember(String ip);
+    abstract void choosePeer();
     void target(LinearLayout parent){
-        peerInput=input("对方的 Tailscale IPv4",peer,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        peerInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(15)});
-        parent.addView(peerInput,FILL,WRAP);
+        Mesh.Device selected=Mesh.state.byId(peerId);
+        LinearLayout row=row(),names=column();
+        TextView title=text(selected==null?"选择设备":selected.name,16,INK,true);
+        line(title);names.addView(title);gap(names,4);
+        names.addView(hint(selected==null?"从已连接的网络中选择":selected.ip+"  ·  "+(selected.online?"在线":"离线")));
+        row.addView(names,weight());row.addView(button(selected==null?"选择":"切换",2,this::choosePeer));
+        parent.addView(row,FILL,WRAP);
     }
     void files() {
         if(client!=null){browse();return;}
@@ -47,7 +53,7 @@ abstract class FilesUi extends Ui {
         gap(p,12);
         p.addView(hint(twig?"请核对 Twig 中设置的账号和端口。远程访问需要设置独立密码。":"默认账号 webnet，端口 8787。请向共享方获取本次访问码。"));
         section(p,"访问方式");c=card(p);
-        c.addView(hint("在另一台设备上打开 WebNet 的「本机共享」，指定本机 IP 和共享目录，或使用 Twig 共享。连接后可以搜索、预览图片、另存文件。"));
+        c.addView(hint("在另一台设备上打开 WebNet 的「本机共享」，选择设备和共享目录，或使用 Twig 共享。连接后可以搜索、预览图片、另存文件。"));
     }
     void disconnect() {
         epoch++;busy=false;
@@ -65,11 +71,10 @@ abstract class FilesUi extends Ui {
     private void login(){
         if(busy)return;
         try {
-            peer=value(peerInput);
-            Tunnel tunnel=Tunnel.check(this,peer);
+            Tunnel tunnel=Tunnel.check(peer,peerId);
             int number;
             try {number=Integer.parseInt(value(port));}catch(NumberFormatException e){throw new IOException("请输入有效端口。");}
-            client=new DavClient(tunnel.network.getSocketFactory(),tunnel.local,peer,number,value(user),password.getText().toString());
+            client=new DavClient(()->new Mesh.SocketLink(tunnel.local,tunnel.target),null,peer,number,value(user),password.getText().toString());
             sessionNetwork=tunnel.network;
             password.setText("");load("/");
         }catch(Exception ex){fail(ex);}
@@ -88,7 +93,7 @@ abstract class FilesUi extends Ui {
         progress(title);
         jobs.execute(()->{
             try{
-                if(!Tunnel.check(this,peer).network.equals(sessionNetwork))throw new IOException("网络已变化，请重新连接。");
+                if(!Tunnel.check(peer,peerId).network.equals(sessionNetwork))throw new IOException("网络已变化，请重新连接。");
                 Runnable success=job.run(session);
                 runOnUiThread(()->{if(token==epoch && !isDestroyed()){busy=false;success.run();}});
             }catch(Exception e) {
@@ -141,7 +146,7 @@ abstract class FilesUi extends Ui {
                 count.setText(shown.size()+" 项");adapter.notifyDataSetChanged();
             }
         });
-        p.setFocusableInTouchMode(true);p.requestFocus();
+        p.setDefaultFocusHighlightEnabled(false);p.setFocusableInTouchMode(true);p.requestFocus();
     }
     private void options(DavClient.Entry file) {
         boolean image=file.name.toLowerCase(Locale.ROOT).matches(".*\\.(jpg|jpeg|png|gif|webp|bmp)") && file.size<=16777216;

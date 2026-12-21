@@ -9,7 +9,7 @@ final class Cascade extends FrameLayout {
     private final Ui ui;
     private final LinearLayout main,child;
     private final TextView[] rows=new TextView[3],items=new TextView[3];
-    private final String[][] options={{"通过 IP 连接","输入数字 ID","打开 RustDesk"},{"远程文件","本机共享","打开 Twig"},{"连接 Tailscale","打开 Tailscale","使用指南"}};
+    private final String[][] options={{"请求远控","接入设置","撤销信任"},{"远程文件","本机共享","切换设备"},{"网络与登录","刷新设备列表","使用指南"}};
     private int active=-1,candidate=-1;
     private float ax,ay,lastX;
     private long time;
@@ -22,7 +22,7 @@ final class Cascade extends FrameLayout {
         child.setVisibility(GONE);
         for(int i=0;i<3;i++) {
             final int row=i;
-            rows[i]=item(main,"‹    "+new String[]{"远程桌面","文件访问","应用与帮助"}[i],()->expand(row));
+            rows[i]=item(main,"‹    "+new String[]{"远程桌面","文件访问","网络与帮助"}[i],()->expand(row));
             items[i]=item(child,"",()->{ui.hideMenu();ui.menuAction(active,row);});
         }
     }

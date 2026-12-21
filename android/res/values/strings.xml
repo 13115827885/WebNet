@@ -1,0 +1,4 @@
+<resources>
+    <string name="gesture_name">WebNet 远程手势</string>
+    <string name="gesture_description">允许被你授权的 WebNet 设备在共享屏幕期间点击、滑动、返回和回到主屏幕。只在可见的远控会话中工作，不读取界面文字。关闭后仍可仅观看屏幕。</string>
+</resources>

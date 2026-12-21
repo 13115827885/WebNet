@@ -29,7 +29,12 @@ namespace WebNet {
     internal sealed class Dav {
         readonly string origin,auth;
         readonly IPAddress source;
-        public Dav(string local,string address,int port,string user,string password) {
+        readonly Device peer;
+        readonly int port;
+        public Dav(string local,string address,int port,string user,string password,Device peer=null) {
+            this.peer=peer;this.port=port;
+            if(peer==null && (!IPAddress.IsLoopback(IPAddress.Parse(local)) || !IPAddress.IsLoopback(IPAddress.Parse(address))))
+                throw new IOException("请从 WebNet 设备列表中选择文件来源。");
             if (port<1 || port>65535) throw new ArgumentException("端口应在 1 到 65535 之间。");
             if (String.IsNullOrWhiteSpace(user) || user.Contains(":") || String.IsNullOrEmpty(password))
                 throw new ArgumentException("请填写有效账号和访问密码。");
@@ -46,6 +51,20 @@ namespace WebNet {
         void Fetch(string path,bool list,Stream sink,CancellationToken cancel,Action<long,long> progress,long max) {
             if (!path.StartsWith("/") || path.StartsWith("//") || path.Contains("\\") || path.Contains("?") || path.Contains("#"))
                 throw new IOException("不支持的文件路径。");
+            if(peer!=null) {
+                cancel.ThrowIfCancellationRequested();
+                var res=Mesh.Call(new{Op="dav",ID=peer.ID,IP=peer.Address,Local=source.ToString(),Port=port,Path=path,Auth=auth,List=list});
+                using(var input=new MeshStream(res))
+                using(cancel.Register(input.Dispose)) {
+                    if(res.Code==401)throw new IOException("账号或密码错误，请核对共享端的访问码。");
+                    if(res.Code==403)throw new IOException("对方未向此设备开放文件。");
+                    if(res.Code==404)throw new IOException("文件不存在，或共享范围已更改。");
+                    if(res.Code==507)throw new IOException("目录过大，请改选较小的目录。");
+                    if(res.Code!=(list?207:200))throw new IOException("对方返回 HTTP "+res.Code+"。");
+                    Receive(input,res.Length,sink,max,cancel,progress);
+                }
+                return;
+            }
             var r=(HttpWebRequest)WebRequest.Create(origin+path);
             r.Method=list?"PROPFIND":"GET";
             r.Proxy=null; r.AllowAutoRedirect=false; r.KeepAlive=false;
@@ -60,20 +79,7 @@ namespace WebNet {
                 try {
                     using(var response=(HttpWebResponse)r.GetResponse()) {
                         if((int)response.StatusCode!=(list?207:200)) throw new IOException("对方没有返回有效的 WebDAV 响应，已停止请求。");
-                        long total=response.ContentLength;
-                        if(total>max) throw new IOException("内容太大，请选择更小的目录或直接保存文件。");
-                        using(var input=response.GetResponseStream()) {
-                            var buffer=new byte[65536]; int n; long received=0;
-                            var clock=System.Diagnostics.Stopwatch.StartNew();
-                            while((n=input.Read(buffer,0,buffer.Length))>0) {
-                                cancel.ThrowIfCancellationRequested();
-                                received+=n;
-                                if(received>max) throw new IOException("内容超过限制。");
-                                sink.Write(buffer,0,n);
-                                if (progress!=null && clock.ElapsedMilliseconds>120) { progress(received,total); clock.Restart(); }
-                            }
-                            if (total>=0 && received!=total) throw new IOException("文件传输中断，请重试。");
-                        }
+                        using(var input=response.GetResponseStream()) Receive(input,response.ContentLength,sink,max,cancel,progress);
                     }
                 } catch(WebException e) {
                     cancel.ThrowIfCancellationRequested();
@@ -89,6 +95,19 @@ namespace WebNet {
                     }
                 }
             }
+        }
+        static void Receive(Stream input,long total,Stream sink,long max,CancellationToken cancel,Action<long,long> progress) {
+            if(total>max) throw new IOException("内容太大，请改选较小的目录或直接保存文件。");
+            var buffer=new byte[65536]; int n; long received=0;
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            while((n=input.Read(buffer,0,buffer.Length))>0) {
+                cancel.ThrowIfCancellationRequested();
+                received+=n;
+                if(received>max) throw new IOException("内容超过限制。");
+                sink.Write(buffer,0,n);
+                if (progress!=null && clock.ElapsedMilliseconds>120) { progress(received,total); clock.Restart(); }
+            }
+            if (total>=0 && received!=total) throw new IOException("文件传输中断，请重试。");
         }
         public List<Entry> List(string path,CancellationToken cancel) {
             using(var data=new MemoryStream()) {

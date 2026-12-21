@@ -21,13 +21,17 @@ final class DavClient {
     interface Progress {void update(long received,long total);}
     private final String ip,authorization,local;
     private final int port;
-    private final SocketFactory factory;
+    interface Source {Socket createSocket()throws IOException;}
+    private final Source factory;
     private volatile Socket active;
     private volatile boolean cancelled;
     DavClient(SocketFactory factory,String ip,int port,String user,String password) {
         this(factory,null,ip,port,user,password);
     }
     DavClient(SocketFactory factory,String local,String ip,int port,String user,String password) {
+        this(factory::createSocket,local,ip,port,user,password);
+    }
+    DavClient(Source factory,String local,String ip,int port,String user,String password) {
         this.local=local;
         if(port<1 || port>65535)throw new IllegalArgumentException("端口范围为 1–65535。");
         if(user.trim().isEmpty() || user.contains(":") || password.isEmpty())throw new IllegalArgumentException("请填写账号和访问码。");
@@ -134,7 +138,7 @@ final class DavClient {
                 if(chunked && !line(in,new int[]{4}).isEmpty())throw new IOException("传输分段无效。");
             } while(chunked);
         } catch(SocketTimeoutException|SocketException e) {
-            throw new IOException(cancelled?"已取消。":"无法连接，请检查两端 Tailscale、共享状态、目标 IP、端口及防火墙。",e);
+            throw new IOException(cancelled?"已取消。":"无法连接，请检查两端网络、共享状态和端口。",e);
         } finally {active=null;}
     }
     void save(Entry file,OutputStream output,Progress progress)throws IOException {

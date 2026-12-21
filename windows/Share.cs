@@ -16,44 +16,61 @@ namespace WebNet {
     internal sealed class Share : IDisposable {
         readonly string root, peer, auth, host;
         readonly TcpListener listener;
-        readonly HashSet<TcpClient> active=new HashSet<TcpClient>();
+        readonly MeshListener mesh;
+        readonly HashSet<IDisposable> active=new HashSet<IDisposable>();
         volatile bool stopped;
         public int Port { get; private set; }
-        public Share(string folder,string local,string allowed,int port,string code) {
+        public Share(string folder,string local,string allowed,int port,string code,Device target=null) {
             if (String.IsNullOrEmpty(code) || !Directory.Exists(folder)) throw new IOException("请选择有效的共享目录。");
             root=Path.GetFullPath(folder).TrimEnd('\\')+"\\";
             if (root.StartsWith(@"\\") || root.Length<=3 || !Visible(new DirectoryInfo(root)))
                 throw new IOException("请选择本地普通子目录，不能共享整个磁盘、隐藏目录、系统目录或链接。");
             peer=allowed;
             auth="Basic "+Convert.ToBase64String(Encoding.UTF8.GetBytes("webnet:"+code));
-            listener=new TcpListener(IPAddress.Parse(local),port);
-            listener.ExclusiveAddressUse=true;
-            listener.Start(8);
-            Port=((IPEndPoint)listener.LocalEndpoint).Port;
+            if(target!=null) {
+                mesh=new MeshListener(local,target,port);Port=port;
+            } else {
+                if(!IPAddress.IsLoopback(IPAddress.Parse(local)))throw new IOException("测试监听仅支持本机回环地址。");
+                listener=new TcpListener(IPAddress.Parse(local),port);
+                listener.ExclusiveAddressUse=true;
+                listener.Start(8);
+                Port=((IPEndPoint)listener.LocalEndpoint).Port;
+            }
             host=local+":"+Port;
             Task.Run((Func<Task>)Accept);
         }
         async Task Accept() {
             while (!stopped) {
-                TcpClient client;
-                try { client=await listener.AcceptTcpClientAsync().ConfigureAwait(false); }
-                catch (Exception) { if (!stopped) Thread.Sleep(100); continue; }
+                IDisposable client;
+                Stream io;
+                string addr;
+                try {
+                    if(mesh!=null) {
+                        var stream=mesh.Accept();
+                        client=stream;io=stream;addr=stream.Peer.Address;
+                    } else {
+                        var tcp=await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                        tcp.ReceiveTimeout=12000;tcp.SendTimeout=20000;
+                        addr=((IPEndPoint)tcp.Client.RemoteEndPoint).Address.ToString();
+                        io=tcp.GetStream();client=tcp;
+                    }
+                } catch (Exception) { if (!stopped) Thread.Sleep(150); continue; }
                 lock(active) {
-                    if (stopped || active.Count>=6 || ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString()!=peer) {
-                        client.Close(); continue;
+                    if (stopped || active.Count>=6 || addr!=peer) {
+                        client.Dispose(); continue;
                     }
                     active.Add(client);
                 }
                 ThreadPool.QueueUserWorkItem(_=> {
-                    try { Handle(client); } catch { /* disconnected or malformed request */ }
-                    finally { lock(active) active.Remove(client); client.Close(); }
+                    try { Handle(io); } catch { /* disconnected or malformed request */ }
+                    finally { lock(active) active.Remove(client); client.Dispose(); }
                 });
             }
         }
         public void Dispose() {
             stopped=true;
-            listener.Stop();
-            lock(active) foreach (var c in active) c.Close();
+            if(mesh!=null)mesh.Dispose();else listener.Stop();
+            lock(active) foreach (var c in active) c.Dispose();
         }
         static bool Visible(FileSystemInfo f) {
             return (f.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System))==0;
@@ -100,10 +117,7 @@ namespace WebNet {
             uint n=GetFinalPathNameByHandle(file.SafeFileHandle,path,(uint)path.Capacity,0);
             return n>0 && n<path.Capacity && path.ToString().StartsWith(@"\\?\"+root,StringComparison.OrdinalIgnoreCase);
         }
-        void Handle(TcpClient client) {
-            client.ReceiveTimeout=12000;
-            client.SendTimeout=20000;
-            Stream output=client.GetStream();
+        void Handle(Stream output) {
             var input=new BufferedStream(output,8192);
             int budget=16384;
             string[] req=ReadLine(input,ref budget).Split(' ');

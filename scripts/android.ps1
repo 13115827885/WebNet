@@ -3,6 +3,7 @@ param(
     [string]$BuildTools="$env:ANDROID_HOME\build-tools\36.0.0",
     [string]$Platform="$env:ANDROID_HOME\platforms\android-36",
     [string]$SigningDir="$env:LOCALAPPDATA\WebNetSigning",
+    [switch]$ReuseCore,
     [switch]$NewKey
 )
 # PowerShell 7, JDK 17+, Android 36. Private material stays outside the checkout.
@@ -10,10 +11,11 @@ $ErrorActionPreference='Stop'
 function Confirm-Exit([string]$step){if($LASTEXITCODE){throw "$step failed (exit $LASTEXITCODE)"}}
 Push-Location "$PSScriptRoot\.."
 try {
+    if(!$ReuseCore){ & .\scripts\network.ps1 android }
     $bt=(Resolve-Path -LiteralPath $BuildTools).Path
     $framework=(Resolve-Path -LiteralPath "$Platform\android.jar").Path
     $java="$Jdk\bin\java.exe"
-    $output='dist\WebNet-1.0.0-android.apk'
+    $output='dist\WebNet-2.0.0-android.apk'
     $store=Join-Path $SigningDir 'webnet-release.p12'
     $vault=Join-Path $SigningDir 'password.dpapi'
     if($NewKey) {
@@ -33,6 +35,7 @@ try {
     $work=Join-Path 'build' ('apk-'+[Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force "$work\gen","$work\classes","$work\dex",dist | Out-Null
     New-Item -ItemType Directory -Force "$work\assets" | Out-Null
+    Copy-Item 'build\third-party-android.txt' "$work\assets\THIRD_PARTY.txt"
     Copy-Item LICENSE "$work\assets\LICENSE.txt"
     & "$bt\aapt2.exe" compile --dir android\res -o "$work\res.zip"
     Confirm-Exit 'aapt2 compile'
@@ -41,12 +44,17 @@ try {
     $sources=(Get-ChildItem -Recurse -Path 'android\src',"$work\gen" -Filter '*.java').FullName
     & "$Jdk\bin\javac.exe" '-J-Duser.language=en' -Xlint:-options -encoding UTF-8 -source 8 -target 8 -bootclasspath "$bt\core-lambda-stubs.jar;$framework" -d "$work\classes" @sources
     Confirm-Exit 'javac'
-    $classes=(Get-ChildItem -Recurse -Path "$work\classes" -Filter '*.class').FullName
-    & $java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib $framework --output "$work\dex" @classes
+    $classes="$work\compiled.jar"
+    [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path "$work\classes").Path,[IO.Path]::GetFullPath((Join-Path $PWD $classes)))
+    & $java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib $framework --output "$work\dex" $classes
     Confirm-Exit 'D8'
     $zip=[IO.Compression.ZipFile]::Open((Resolve-Path "$work\base.apk"),[IO.Compression.ZipArchiveMode]::Update)
     try {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Resolve-Path "$work\dex\classes.dex"),'classes.dex') | Out-Null
+        foreach($abi in 'arm64-v8a','armeabi-v7a','x86_64'){
+            $library=(Resolve-Path "build\lib\$abi\libwebnet.so").Path
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$library,"lib/$abi/libwebnet.so",[IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
     } finally {$zip.Dispose()}
     & "$bt\zipalign.exe" -f 4 "$work\base.apk" "$work\aligned.apk"
     Confirm-Exit 'zipalign'

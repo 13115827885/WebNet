@@ -78,7 +78,7 @@ abstract class Ui extends Activity {
     static String value(EditText e){return e.getText().toString().trim();}
     LinearLayout scroll(String title) {
         ScrollView sc=new ScrollView(this);LinearLayout p=column();pad(p,18,14);
-        p.setFocusableInTouchMode(true);p.setFocusable(true);p.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+        p.setDefaultFocusHighlightEnabled(false);p.setFocusableInTouchMode(true);p.setFocusable(true);p.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         sc.addView(p,FILL,WRAP);body.addView(sc,FILL,FILL);
         p.addView(text(title,25,INK,true));p.requestFocus();return p;
     }

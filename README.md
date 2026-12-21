@@ -1,64 +1,61 @@
 # WebNet
 
-在 Windows 和 Android 之间连接设备、发起远程桌面、浏览和下载共享文件。界面使用中文，文件服务默认关闭。
+在 Windows 电脑和安卓手机上各安装一次 WebNet，就可以通过互联网连接设备、双向远程控制、互相浏览和保存文件。界面为简体中文。
 
-[下载 Windows x64 安装包](https://github.com/13115827885/WebNet/releases/download/v1.0.0/WebNet-1.0.0-windows-x64.msi) · [下载 Android 安装包](https://github.com/13115827885/WebNet/releases/download/v1.0.0/WebNet-1.0.0-android.apk) · [校验文件](https://github.com/13115827885/WebNet/releases/download/v1.0.0/SHA256SUMS.txt) · [全部版本](https://github.com/13115827885/WebNet/releases)
+**[下载 Windows x64 安装包](https://github.com/13115827885/WebNet/releases/download/v2.0.0/WebNet-2.0.0-windows-x64.msi)　·　[下载安卓 APK](https://github.com/13115827885/WebNet/releases/download/v2.0.0/WebNet-2.0.0-android.apk)**　·　[SHA-256 校验值](https://github.com/13115827885/WebNet/releases/download/v2.0.0/SHA256SUMS.txt)　·　[版本记录](https://github.com/13115827885/WebNet/releases)
 
-![WebNet Windows 设备概览，使用演示设备](docs/images/windows.png)
+![Windows 设备概览，使用演示节点](docs/images/windows.png)
 
-## 安装
+## 第一次连接
 
-| 组件 | Windows | Android | 用途 |
-| --- | --- | --- | --- |
-| WebNet | Windows 10 / 11 x64，.NET Framework 4.8 | Android 8.0 及以上 | 统一操作界面，内置双向只读文件共享 |
-| Tailscale | [官方客户端](https://tailscale.com/download/windows) | [官方客户端](https://tailscale.com/download/android) | 组网和通过组网地址访问设备 |
-| RustDesk | [官方下载](https://github.com/rustdesk/rustdesk/releases/latest) | [官方下载](https://github.com/rustdesk/rustdesk/releases/latest) | 两端需要远程桌面时安装 |
-| Twig | 直接用 WebNet 访问 | [官方 APK](https://github.com/dev2ex/twig/releases/latest) | 可选，兼容已有的 WebDAV 共享 |
+1. 在两端打开 WebNet，点「登录并连接」。浏览器会打开 Tailscale 官方登录页。两台设备使用同一账号或加入同一个受管理的网络，在网页上批准新设备。
+2. 回到 WebNet，选择另一台名称以 `webnet-` 开头的设备。Windows 左侧可搜索，安卓在「目标设备」旁点「切换」。
+3. 点「测试连接」查看连接方式和延迟。手机可以使用 4G 或 5G，电脑可以使用有线宽带。直连不可用时，连接可以经加密中继传输。
 
-Windows MSI 为当前用户安装，会创建桌面和开始菜单快捷方式。此版 MSI 未做 Authenticode 签名。Android APK 已使用 WebNet 独立发布密钥签名。请从本仓库下载并核对校验值。WebNet 不捆绑或改签上述第三方应用。
+WebNet 内置 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，直接连接官方协调服务。无需另装 Tailscale、RustDesk、Twig 或自行部署服务器。每个 WebNet 实例有独立的设备身份和网络地址，只承载应用内流量。若已安装 Tailscale，原来的设备记录可以同时存在。重新安装、会话到期或网络策略变化时可能需要重新登录。
 
-## 第一次使用
+## 双向远程控制
 
-1. 两端登录同一个 Tailscale 网络。若设备由管理员管理，请确认两端可按访问策略互通。
-2. Windows 在左侧搜索名称或 IP 并选择对方。Android 从 Tailscale 复制对方的 IPv4，粘贴到「目标设备」。最近使用的地址可在「选择设备」中再次选取或清空。
-3. 选择下面的操作。文件访问与远程桌面各自需要授权，不共用密码。
+| 场景 | 操作 |
+| --- | --- |
+| 手机控制电脑 | 在电脑点「开启接入」，在手机选中电脑并点「请求控制」。单指点击和拖动，长按执行右键，双指缩放或移动视野。 |
+| 电脑控制手机 | 在手机打开「手势设置」，按需手动启用「WebNet 远程手势」。返回 WebNet 并「开启接入」，保持界面在前台等待。电脑选中手机并请求控制，手机确认系统全屏共享。可点击、拖动、滚动、返回和回到主屏幕。 |
+| 只观看手机 | 保持手势服务关闭。系统批准屏幕共享后，电脑只能看画面。 |
+| 不想每次点同意 | 第一次收到请求时，在被控端选「信任并允许」。这项授权仅适用于这台设备。下次开启接入后可跳过 WebNet 的确认。安卓系统每次都需要[单独的录屏授权](https://developer.android.com/media/grow/media-projection)。 |
+| 恢复每次询问 | 在被控端选中对方，点「撤销信任」，或在「使用指南」撤销全部信任。撤销会断开当前接入。 |
+| 立即停止 | 电脑点悬浮条上的「停止控制」，手机使用通知或应用中的停止按钮。退出 WebNet 会结束接入。 |
 
-### 手机看电脑文件
+接入默认关闭。信任根据双方在网络中的稳定设备标识和账号保存，改名不会自动撤销。仅观看的信任不会自动升级为手势授权。锁屏、切换用户或改变共享范围可能中断会话。安卓厂商可能限制侧载应用使用无障碍服务，系统或受保护内容也可能无法操作或显示。
 
-在电脑 WebNet 选中手机，打开「本机共享」，选择一个普通本地子目录，确认「开启只读共享」。在手机「文件」中填入电脑的 Tailscale IPv4、账号 `webnet`、端口 `8787` 和电脑显示的本次访问码。点文件夹进入，点文件即可预览支持的图片或另存。
+远控使用 WebNet 自有协议，双方均需使用 2.x。当前版本传输主屏幕或手机全屏和指针手势，不提供音频、剪贴板同步、物理键盘转发、锁屏登录、开机常驻或 RustDesk 数字 ID 接入。操作敏感信息前请主动停止远控。
 
-### 电脑看手机文件
+## 互相访问文件
 
-在手机「共享」填写电脑的 Tailscale IPv4。通过系统选择器选择一个子目录，例如 `DCIM/Camera`，确认「开启只读共享」。在电脑选择这台手机，打开「远程文件」，输入访问码并连接。双击进入目录或预览图片，选中文件后点「保存到电脑」。
+1. 在提供文件的一端选择对方，进入「本机共享」，选择一个本地子文件夹并确认「开启只读共享」。
+2. 在另一端选中共享设备，进入「远程文件」。默认账号为 `webnet`，端口为 `8787`。输入共享页面显示的本次访问码。
+3. 打开文件夹、筛选目录、预览图片或另存文件。要反向访问，将两端角色互换。两端也可以同时共享。
+4. 使用后点「停止共享」。重开时会生成新的访问码。远控信任不会授予文件权限。
 
-**已有 Twig 共享时**，在 Twig 中进入要分享的目录，轻点 WiFi 共享，选择指定目录、只读、账号和独立强密码。在 WebNet 选择「填入 Twig 配置」或「切换 Twig」，按 Twig 的实际设置修改账号和端口。预填的 `photo` 和 `8080` 只是示例。Twig 也可能监听普通局域网，请在可信网络中使用，并在 Twig 内停止共享。
+共享范围包括选中目录中的可见子项。请使用专门的子文件夹，避免共享个人资料根目录。文件服务只提供读取和下载，不能在对方设备上修改、删除或上传文件。已有 Twig 用户可切换到 Twig 配置，填写网络内现有 WebDAV 共享的端口和凭据。
 
-### 远程桌面
+<p>
+  <img src="docs/images/android.png" width="31%" alt="安卓设备页">
+  <img src="docs/images/android-files.png" width="31%" alt="安卓浏览文件">
+  <img src="docs/images/android-menu.png" width="31%" alt="安卓级联菜单">
+</p>
 
-- 两端安装官方 RustDesk。Windows 端使用标准安装路径。被控端在 RustDesk 开启「直接 IP 访问」，默认 TCP 端口为 `21118`。Android 被控端还要启动屏幕共享，通过系统授权。需要操作手机时，由机主另行决定是否允许输入控制。
-- 在 WebNet 选择设备或填写对方的 Tailscale IPv4，留空 RustDesk ID 然后点「连接桌面」。等对方接受，或在官方客户端完成身份验证。只对自己管理或获准访问的设备操作。
-- 也可填入数字 ID。这会使用 RustDesk 自身的连接方式，可能经其协调或中继服务。WebNet 不接收 RustDesk 密码。
+## 系统要求与安全
 
-## 界面与菜单
+- Windows 10 或 11 x64，.NET Framework 4.8。MSI 为当前用户安装并创建快捷方式，没有 Authenticode 签名。
+- Android 8.0 及以上。通用 APK 包含 arm64-v8a、armeabi-v7a 和 x86_64，沿用 WebNet 1.0 的签名证书。
+- 从 1.0 升级后，请在两个 WebNet 实例内分别登录。旧版使用的外部客户端不再是运行依赖。
+- 登录凭据由官方网页处理。网络节点的登录状态和免确认记录保存在本机。公共电脑用完后请在「使用指南」或「管理网络」中退出账号，并在 Tailscale 管理页移除不再使用的设备。
+- 仅信任本人持有或管理的设备。网络策略需要允许设备间相应端口的通信。无需在路由器上开放公网端口。
 
-桌面使用可搜索的设备列表、状态点和详情页。点击右上角「…」打开更多操作。斜向移动到子菜单时，指针轨迹在三角形内会短暂保留当前组，避免误触相邻项。反向移动、离开三角形或达到 330 毫秒时结束保护。[Windows 级联菜单示例](docs/images/windows-menu.png)。Windows 支持方向键和 Esc。Android 支持触屏点按及鼠标悬停。
+## 开发
 
-<img src="docs/images/android.png" width="30%" alt="安卓设备页"> <img src="docs/images/android-files.png" width="30%" alt="安卓文件页"> <img src="docs/images/android-menu.png" width="30%" alt="安卓级联菜单">
+[构建与测试](docs/BUILD.md) · [排查连接与验证范围](docs/TESTING.md) · [第三方许可](docs/THIRD_PARTY.md) · [Windows 级联菜单](docs/images/windows-menu.png)
 
-界面截图来自演示设备和隔离的测试网络，地址仅作示例。
+Windows 使用 WPF，Android 使用原生 Java 界面。级联菜单用指针轨迹与子菜单近侧两个角形成预测三角区，向子菜单斜移时短暂保留当前选项，反向、离开或达到 330 毫秒上限时解除保护。触屏支持直接点选。
 
-## 范围与安全
-
-- WebNet 只提供读取、预览和下载。两个方向都可共享，均需共享方手动开启。没有上传、删除、覆盖、开机自启、无人值守控制或公网端口转发。
-- 共享端仅监听本机组网 IPv4 的 TCP `8787`，限制单个对方 IP，并生成 12 位随机访问码。停止时关闭现有连接。不要把访问码发布到聊天群或问题报告。Windows 另核对 Tailscale 返回的节点 ID。Android 依赖系统 VPN 路由、组网特征和填写的对方 IP，请在官方客户端核对身份。
-- 文件协议是受限的 HTTP WebDAV 和 Basic 认证。加密依赖 Tailscale 隧道，WebDAV 层没有另行启用 TLS。请勿把端口映射到公网。Windows 防火墙如需放行，请仅允许目标设备访问所需端口。
-- WebNet 不保存访问密码。Android 在本机保存最近使用的最多 6 个目标 IP，不需要全盘读写权限。WebNet 停止共享不会停止 Twig、RustDesk 或 Tailscale。
-- 仅支持普通 Tailscale IPv4，暂不支持纯 IPv6 或自定义地址段。目录建议少于 10,000 项，XML 上限约 8 MiB，图片预览上限 16 MiB。Windows 会过滤不可用的文件名、隐藏项、系统项和重解析点，Android 共享会跳过以点开头的条目。
-
-## 更多说明
-
-[构建和测试](docs/BUILD.md) · [故障排查和验证范围](docs/TESTING.md) · [第三方项目](docs/THIRD_PARTY.md)
-
-## 许可证
-
-WebNet 的原创代码采用 [MIT 许可证](LICENSE)，版权归 13115827885 所有。使用、修改或分发时请保留版权声明和许可文本。RustDesk、Twig 和 Tailscale 由各自的许可证或服务条款约束。
+WebNet 自有代码采用 [MIT 许可证](LICENSE)。内置依赖保留各自许可。

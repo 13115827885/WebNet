@@ -17,7 +17,7 @@ namespace WebNet {
         readonly Action<int,int> select;
         readonly DispatcherTimer pending=new DispatcherTimer();
         readonly Stopwatch clock=new Stopwatch();
-        readonly string[,] commands={{"通过 IP 连接","输入数字 ID","打开 RustDesk"},{"浏览远程文件","共享本机目录","复制目标 IP"},{"打开 Tailscale","下载 Twig","使用指南"}};
+        readonly string[,] commands={{"请求控制对方","本机接入设置","撤销设备信任"},{"浏览远程文件","共享本机目录","复制目标 IP"},{"网络与登录","刷新设备列表","使用指南"}};
         Point apex,last;
         int active=-1,candidate=-1;
         bool right;
@@ -40,7 +40,7 @@ namespace WebNet {
                 parents[i]=Row(primary,"");
                 var item=new DockPanel{Width=143};
                 var arrow=new TextBlock{Text="‹",FontSize=19,VerticalAlignment=VerticalAlignment.Center,Foreground=Brush("#505962"),Margin=new Thickness(0,0,12,2)};
-                item.Children.Add(arrow);item.Children.Add(new TextBlock{Text=new[]{"远程桌面","文件访问","应用与帮助"}[i],VerticalAlignment=VerticalAlignment.Center});
+                item.Children.Add(arrow);item.Children.Add(new TextBlock{Text=new[]{"远程桌面","文件访问","网络与帮助"}[i],VerticalAlignment=VerticalAlignment.Center});
                 parents[i].Content=item;
                 parents[i].Click+=(s,e)=>Expand(index,Mouse.GetPosition(layer));
                 parents[i].MouseMove+=(s,e)=>Hover(index,e.GetPosition(layer));

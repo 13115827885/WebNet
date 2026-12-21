@@ -47,15 +47,14 @@ class WindowsTests {
             && !MenuAim.Protect(20,20,70,55,50,120,0,120,330),"menu exits, reversal and timeout");
         if(args.Length==1 && args[0]=="network") {
             var net=Net.Read().GetAwaiter().GetResult();
-            Check(net.Connected,"local Tailscale service");
+            Check(net.Connected,"embedded WebNet node");
             Check(net.Devices.All(d=>net.Has(net.Self.Address,d)),"peer status and stable IDs");
             return;
         }
         Check(Net.IsTailIP("100.64.0.1") && Net.IsTailIP("100.127.255.254") && !Net.IsTailIP("100.128.0.1") && !Net.IsTailIP("127.0.0.1") && !Net.IsTailIP("100.100.100.100"),"VPN address boundaries");
-        Check(Net.Target("123 456 789")=="123456789","RustDesk ID");
-        bool rejected=false;
-        try {Net.Target("111111 --help");} catch(InvalidOperationException){rejected=true;}
-        Check(rejected,"remote argument rejection");
+        var netStatus=new Status{BackendState="Running",Self=new Device{ID="me",TailscaleIPs=new[]{"100.72.1.1"}},
+            Peer=new System.Collections.Generic.Dictionary<string,Device>{{"other",new Device{ID="other",TailscaleIPs=new[]{"100.72.1.2"}}}}};
+        Check(!netStatus.Has("100.72.1.1",new Device{ID="new",TailscaleIPs=new[]{"100.72.1.2"}}),"device replacement does not inherit access");
         var temp=Path.Combine(Path.GetTempPath(),"webnet-tests-"+Guid.NewGuid().ToString("N"));
         var root=Path.Combine(temp,"root");
         var nested=Directory.CreateDirectory(Path.Combine(root,"文档 + 100%"));

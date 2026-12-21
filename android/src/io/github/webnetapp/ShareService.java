@@ -15,26 +15,33 @@ public final class ShareService extends Service {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private DavServer server;
     private Tunnel active;
+    private String peerId;
+    private volatile boolean stopped,starting;
     private final Runnable verify=new Runnable(){
         @Override public void run() {
             if(server==null)return;
-            try {
-                Tunnel now=Tunnel.check(ShareService.this,peer);
-                if(!active.network.equals(now.network) || !ip.equals(now.local))throw new IOException();
-                handler.postDelayed(this,3000);
-            }catch(Exception e){error="网络已变化，已停止共享。";stopSelf();}
+            Mesh.network.execute(()->{
+                try {
+                    Mesh.refresh();
+                    Tunnel now=Tunnel.check(peer,peerId);
+                    if(!active.network.equals(now.network))throw new IOException();
+                    if(!stopped)handler.postDelayed(this,5000);
+                }catch(Exception e){if(!stopped){error="网络已变化，已停止共享。";stopSelf();}}
+            });
         }
     };
     public IBinder onBind(Intent intent){return null;}
     private void changed() {sendBroadcast(new Intent(UPDATE).setPackage(getPackageName()));}
     @Override public int onStartCommand(Intent intent,int flags,int id) {
         if(intent==null || STOP.equals(intent.getAction())) {stopSelf();return START_NOT_STICKY;}
-        if(server!=null)return START_NOT_STICKY;
+        if(server!=null || starting)return START_NOT_STICKY;
+        starting=true;
         error=null;
         try {
             Uri tree=intent.getData();
             peer=intent.getStringExtra("peer");label=intent.getStringExtra("label");
-            active=Tunnel.check(this,peer);ip=active.local;
+            peerId=intent.getStringExtra("peerId");
+            active=Tunnel.check(peer,peerId);ip=active.local;
             NotificationManager nm=getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,"只读共享",NotificationManager.IMPORTANCE_LOW));
             Intent open=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -50,18 +57,34 @@ public final class ShareService extends Service {
             SecureRandom random=new SecureRandom();
             StringBuilder token=new StringBuilder();
             for(int i=0;i<12;i++)token.append("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".charAt(random.nextInt(32)));
-            server=new DavServer(new TreeNode(getContentResolver(),tree),ip,peer,8787,token.toString());
-            code=token.toString();
-            handler.postDelayed(verify,3000);
-            changed();
+            TreeNode root=new TreeNode(getContentResolver(),tree);
+            Mesh.network.execute(()->{
+                try {
+                    if(stopped)return;
+                    Mesh.Listener listener=new Mesh.Listener(ip,active.target,8787);
+                    handler.post(()->{
+                        if(stopped){try{listener.close();}catch(Exception ignored){}return;}
+                        try {
+                            server=new DavServer(root,ip,peer,token.toString(),listener);
+                            code=token.toString();
+                            handler.postDelayed(verify,5000);
+                            changed();
+                        }catch(Exception e){
+                            try{listener.close();}catch(Exception ignored){}
+                            error="无法开启共享。";stopSelf();
+                        }
+                    });
+                }catch(Exception e){if(!stopped){error="网络未就绪或设备已变化。";stopSelf();}}
+            });
         } catch(Exception e) {
-            error="无法开启共享，请检查 Tailscale、目录权限与端口 8787。";
+            error="无法开启共享，请检查网络、目录权限与端口 8787。";
             stopSelf();
         }
         return START_NOT_STICKY;
     }
     @Override public void onDestroy(){
-        handler.removeCallbacksAndMessages(null);
+        stopped=true;
+        handler.removeCallbacks(verify);
         if(server!=null)server.close();
         server=null;code=null;peer=null;ip=null;label=null;
         stopForeground(STOP_FOREGROUND_REMOVE);

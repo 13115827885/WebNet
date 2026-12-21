@@ -24,9 +24,17 @@ final class DavServer implements Closeable {
     private final ExecutorService workers=Executors.newFixedThreadPool(4);
     private volatile boolean closed;
     DavServer(Node root,String address,String peer,int port,String code)throws IOException {
+        this(root,address,peer,code,loopback(address,port));
+    }
+    private static ServerSocket loopback(String address,int port)throws IOException {
+        InetAddress ip=InetAddress.getByName(address);
+        if(!ip.isLoopbackAddress())throw new IOException("测试监听仅支持回环地址。");
+        return new ServerSocket(port,6,ip);
+    }
+    DavServer(Node root,String address,String peer,String code,ServerSocket endpoint)throws IOException {
         this.root=root;this.peer=peer;
         auth=DavClient.basic("webnet",code);
-        listener=new ServerSocket(port,6,InetAddress.getByName(address));
+        listener=endpoint;
         host=address+":"+listener.getLocalPort();
         new Thread(this::accept,"webnet-listener").start();
     }
