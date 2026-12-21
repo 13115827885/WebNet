@@ -58,3 +58,7 @@ Windows MSI 为当前用户安装，会创建桌面和开始菜单快捷方式�
 ## 更多说明
 
 [构建和测试](docs/BUILD.md) · [故障排查和验证范围](docs/TESTING.md) · [第三方项目](docs/THIRD_PARTY.md)
+
+## 许可证
+
+WebNet 的原创代码采用 [MIT 许可证](LICENSE)，版权归 13115827885 所有。使用、修改或分发时请保留版权声明和许可文本。RustDesk、Twig 和 Tailscale 由各自的许可证或服务条款约束。

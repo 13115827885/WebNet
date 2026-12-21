@@ -32,9 +32,11 @@ try {
     }
     $work=Join-Path 'build' ('apk-'+[Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force "$work\gen","$work\classes","$work\dex",dist | Out-Null
+    New-Item -ItemType Directory -Force "$work\assets" | Out-Null
+    Copy-Item LICENSE "$work\assets\LICENSE.txt"
     & "$bt\aapt2.exe" compile --dir android\res -o "$work\res.zip"
     Confirm-Exit 'aapt2 compile'
-    & "$bt\aapt2.exe" link -I $framework --manifest android\AndroidManifest.xml --java "$work\gen" -o "$work\base.apk" "$work\res.zip"
+    & "$bt\aapt2.exe" link -I $framework -A "$work\assets" --manifest android\AndroidManifest.xml --java "$work\gen" -o "$work\base.apk" "$work\res.zip"
     Confirm-Exit 'aapt2 link'
     $sources=(Get-ChildItem -Recurse -Path 'android\src',"$work\gen" -Filter '*.java').FullName
     & "$Jdk\bin\javac.exe" '-J-Duser.language=en' -Xlint:-options -encoding UTF-8 -source 8 -target 8 -bootclasspath "$bt\core-lambda-stubs.jar;$framework" -d "$work\classes" @sources

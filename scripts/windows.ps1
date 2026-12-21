@@ -7,7 +7,7 @@ try {
     $common=@('/nologo','/codepage:65001','/nowarn:0649','/optimize+','/platform:x64',
         "/lib:$root\WPF",'/r:PresentationFramework.dll,WindowsBase.dll,PresentationCore.dll,System.Xaml.dll',
         '/r:System.Web.Extensions.dll,System.Windows.Forms.dll,System.Xml.Linq.dll,System.Drawing.dll',
-        '/resource:windows\Main.xaml,Main.xaml')
+        '/resource:windows\Main.xaml,Main.xaml','/resource:LICENSE,LICENSE.txt')
     if($Render){
         & "$root\csc.exe" @common /utf8output /target:exe /out:build\Render.exe /main:Render tests\Render.cs windows\*.cs
         if($LASTEXITCODE){throw 'UI test build failed'}
