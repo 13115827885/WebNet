@@ -2,10 +2,10 @@
 
 在 Windows 电脑和安卓手机上各安装一次 WebNet，就可以通过互联网连接设备、双向远程控制、互相浏览和保存文件。界面为简体中文。
 
-**[下载 Windows x64 安装包](https://github.com/13115827885/WebNet/releases/download/v2.0.1/WebNet-2.0.1-windows-x64.msi)　·　[下载安卓 APK](https://github.com/13115827885/WebNet/releases/download/v2.0.1/WebNet-2.0.1-android.apk)**　·　[SHA-256 校验值](https://github.com/13115827885/WebNet/releases/download/v2.0.1/SHA256SUMS.txt)　·　[版本记录](https://github.com/13115827885/WebNet/releases)
+**[下载 Windows x64 安装包](https://github.com/13115827885/WebNet/releases/download/v2.1.0/WebNet-2.1.0-windows-x64.msi)　·　[下载安卓 APK](https://github.com/13115827885/WebNet/releases/download/v2.1.0/WebNet-2.1.0-android.apk)**　·　[SHA-256 校验值](https://github.com/13115827885/WebNet/releases/download/v2.1.0/SHA256SUMS.txt)　·　[版本记录](https://github.com/13115827885/WebNet/releases)
 
 <details>
-<summary>手机扫码下载 WebNet 2.0.1 安卓安装包</summary>
+<summary>手机扫码下载 WebNet 2.1.0 安卓安装包</summary>
 
 <img src="docs/images/android-qr.png" width="220" alt="扫描二维码从本仓库 GitHub Release 下载 APK">
 
@@ -21,9 +21,13 @@
 2. 回到 WebNet，选择另一台名称以 `webnet-` 开头的设备。Windows 左侧可搜索，安卓在「目标设备」旁点「切换」。
 3. 点「测试连接」查看连接方式和延迟。手机可以使用 4G 或 5G，电脑可以使用有线宽带。直连不可用时，连接可以经加密中继传输。
 
-WebNet 内置 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，直接连接官方协调服务。无需另装 Tailscale、RustDesk、Twig 或自行部署服务器。每个 WebNet 实例有独立的设备身份和网络地址，只承载应用内流量。若已安装 Tailscale，原来的设备记录可以同时存在。重新安装、会话到期或网络策略变化时可能需要重新登录。
+WebNet 内置 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，直接连接官方协调服务。无需另装 Tailscale、RustDesk、Twig 或自行部署服务器。它只承载应用内流量。电脑上若还装有独立 Tailscale 客户端，管理页会分别列出原客户端和 `webnet-` 开头的 WebNet 节点。两者各有自己的[设备身份](https://tailscale.com/docs/concepts/tailscale-identity)。
 
-若已登录的应用重新显示「等待网页登录」，请点「打开登录页」。若显示「等待管理员批准」，需要网络管理员批准新设备，完成后客户端会自动刷新。2.0.0 与 2.0.1 可互通。
+若已登录的应用重新显示「等待网页登录」，请点「打开登录页」。若显示「等待管理员批准」，需要网络管理员批准新设备，完成后客户端会自动刷新。2.0.x 和 2.1.0 之间仍可互访文件和发起远控，唤醒转发需要请求端和转发端都使用 2.1.0 或更高版本。
+
+### 升级时保留同一台设备
+
+在同一个 Windows 用户下先退出 WebNet，再运行新版 MSI。安卓直接用同签名的 APK 覆盖安装。保留应用数据即可沿用 WebNet 原有的[本机状态目录](https://tailscale.com/docs/reference/tsnet-server-api)，无需先退出账号或删除设备。自动恢复时如果找不到原身份，应用会暂停并提示手动处理。清除应用数据、撤销设备或切换用户后可能需要重新注册。请勿把本机身份文件复制给其他设备。
 
 ## 双向远程控制
 
@@ -38,7 +42,7 @@ WebNet 内置 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，直
 
 接入默认关闭。信任根据双方在网络中的稳定设备标识和账号保存，改名不会自动撤销。仅观看的信任不会自动升级为手势授权。锁屏、切换用户或改变共享范围可能中断会话。安卓厂商可能限制侧载应用使用无障碍服务，系统或受保护内容也可能无法操作或显示。
 
-远控使用 WebNet 自有协议，双方均需使用 2.x。当前版本传输主屏幕或手机全屏和指针手势，不提供音频、剪贴板同步、物理键盘转发、锁屏登录、开机常驻或 RustDesk 数字 ID 接入。操作敏感信息前请主动停止远控。
+远控使用 WebNet 自有协议，双方均需使用 2.x。当前版本传输主屏幕或手机全屏和指针手势，不提供音频、剪贴板同步、物理键盘转发、锁屏登录、登录前无人值守或 RustDesk 数字 ID 接入。操作敏感信息前请主动停止远控。
 
 ## 互相访问文件
 
@@ -49,10 +53,27 @@ WebNet 内置 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，直
 
 共享范围包括选中目录中的可见子项。请使用专门的子文件夹，避免共享个人资料根目录。文件服务只提供读取和下载，不能在对方设备上修改、删除或上传文件。已有 Twig 用户可切换到 Twig 配置，填写网络内现有 WebDAV 共享的端口和凭据。
 
+## 启动与远程开机
+
+**Windows** 在「启动与唤醒」点「开启自启动」。下次登录当前 Windows 用户时，WebNet 会最小化到任务栏。点击任务栏或再打开桌面快捷方式即可回到原窗口。应用只尝试恢复上次连接的网络，远控接入、文件共享、唤醒转发都保持关闭。点「关闭自启动」可取消。
+
+**安卓** 在「唤醒」打开「开机提醒」，按系统要求允许通知。重启解锁后点通知打开 WebNet，恢复之前连接的网络。开机时不会自行弹出页面或启动共享服务。系统的[通知权限](https://developer.android.com/develop/ui/views/notifications/notification-permission)和厂商后台限制可能影响提醒。
+
+![Windows 启动与唤醒，示例网卡地址](docs/images/windows-power.png)
+
+### 用手机唤醒电脑
+
+1. **准备电脑**。保持主机供电和网线连接，确认固件及网卡支持并开启 Wake-on-LAN。在 Windows 的「启动与唤醒」选择有线网卡，记下「本机网卡」显示的 MAC 地址。
+2. **在家测试**。手机连到与电脑相同的局域网，在「唤醒」填入该 MAC 并点「保存目标」。让电脑进入睡眠，在手机上点「局域网唤醒」并确认。局域网直发无需第三台设备。
+3. **从外网唤醒**。在电脑所在局域网留一台持续在线的 Windows 或安卓设备运行 WebNet。用这台设备选择你的手机，输入目标电脑的 MAC，确认「开启转发」。手机使用移动数据时，选择这台在线的转发设备，点「读取目标」，核对 MAC 后点「通过对方唤醒」。
+4. **结束转发**。点「停止转发」或退出转发设备上的 WebNet。转发权限只对本次选定的一台请求设备和一个目标 MAC 生效，每 15 秒最多发送一次。不会授予文件或远控权限。
+
+唤醒提示只代表已发出请求。成功与否要在目标电脑确认。建议先测试睡眠，再尝试休眠。[Windows 各电源状态](https://learn.microsoft.com/windows/win32/power/system-power-states)对唤醒的支持不同，快速启动和完全关机后能否唤醒取决于硬件及固件。关机的电脑无法自行接收组网请求，[从外网唤醒需要局域网内的在线转发设备](https://tailscale.com/blog/wake-on-lan-tailscale-upsnap)。开机后仍需正常登录 Windows。
+
 <p>
   <img src="docs/images/android.png" width="31%" alt="安卓设备页">
-  <img src="docs/images/android-files.png" width="31%" alt="安卓浏览文件">
-  <img src="docs/images/android-menu.png" width="31%" alt="安卓级联菜单">
+  <img src="docs/images/android-power.png" width="31%" alt="安卓开机提醒和局域网唤醒">
+  <img src="docs/images/android-wake.png" width="31%" alt="安卓请求另一台在线设备转发">
 </p>
 
 ## 系统要求与安全

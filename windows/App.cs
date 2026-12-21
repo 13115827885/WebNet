@@ -16,8 +16,8 @@ using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("WebNet")]
 [assembly: AssemblyDescription("WebNet 设备互联")]
-[assembly: AssemblyVersion("2.0.1.0")]
-[assembly: AssemblyFileVersion("2.0.1.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 namespace WebNet {
     internal sealed partial class App {
@@ -55,20 +55,26 @@ namespace WebNet {
         int page;
         internal void Page(int index) {
             page=index; Detail();
-            for(int i=0;i<4;i++) {
+            for(int i=0;i<5;i++) {
                 Get<FrameworkElement>("Page"+i).Visibility=i==index?Visibility.Visible:Visibility.Collapsed;
                 Btn("Nav"+i).Tag=i==index?"active":"";
             }
             Btn("Nav3").Background=Color(index==3?"#DFE7F1":"Transparent");
+            if(index==4)LoadPower();
         }
         void Detail() {
             var p=Peer;
             Label("Title").Text=page==3?"使用指南":p==null?(here==null?"欢迎使用 WebNet":"选择设备"):p.Name;
             Label("PeerIcon").Text=page==3?"\uE897":p==null?"\uE772":p.Symbol;
-            Label("PeerState").Text=page==3?"WebNet   /   2.0.1":p==null?(here==null?"一个应用，连接设备、远程控制和访问文件。":"选择左侧设备即可开始。"):p.Online?"●  在线":"●  离线";
+            Label("PeerState").Text=page==3?"WebNet   /   2.1.0":p==null?(here==null?"一个应用，连接设备、远程控制和访问文件。":"选择左侧设备即可开始。"):p.Online?"●  在线":"●  离线";
             Label("PeerState").Foreground=Color(page!=3 && p!=null && p.Online?"#0B7A40":"#59626D");
             Label("PeerInfo").Text=page==3 || p==null?"":"     ·     "+p.Platform+"     ·     "+p.Address+(String.IsNullOrEmpty(p.Route)?"":"     ·     "+p.Route);
-            Btn("CopyPeer").Visibility=page==3?Visibility.Collapsed:Visibility.Visible;
+            Btn("CopyPeer").Visibility=page>=3?Visibility.Collapsed:Visibility.Visible;
+            if(page==4) {
+                Label("Title").Text="启动与唤醒";Label("PeerIcon").Text="\uE7E8";
+                Label("PeerState").Text="管理本机启动方式和网络唤醒";Label("PeerInfo").Text="";
+                Label("PeerState").Foreground=Color("#59626D");
+            }
             Label("PeerIP").Text=p==null?"—":p.Address;
             Label("Dns").Text=p==null || String.IsNullOrEmpty(p.DNSName)?"—":p.DNSName.TrimEnd('.');
             Label("Dns").ToolTip=Label("Dns").Text;
@@ -98,7 +104,8 @@ namespace WebNet {
         internal App() {
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 window=(Window)XamlReader.Load(stream);
-            for(int i=0;i<4;i++) {int index=i; Click("Nav"+i,()=>Page(index));}
+            for(int i=0;i<5;i++) {int index=i; Click("Nav"+i,()=>Page(index));}
+            BindPower();
             Click("ToFiles",()=>Page(1)); Click("ToShare",()=>Page(2));
             Click("CopyLocal",()=>Copy(here)); Click("CopyPeer",()=>Copy(RequirePeer().Address));
             Click("Probe",Probe);Click("Manage",Connect);Click("Join",()=>{if(here==null)Connect();else Refresh(false);});
@@ -118,7 +125,7 @@ namespace WebNet {
             Box("Search").TextChanged+=(s,e)=>Search();
             Peers.SelectionChanged+=(s,e)=>{if(!changing){Reset();if(page==3)Page(0);Detail();Controls();}};
             ticker.Tick+=(s,e)=>Refresh(true);
-            window.Closed+=(s,e)=>{ closed=true;ticker.Stop();if(pending!=null)pending.Cancel();if(share!=null)share.Dispose();CloseRemote();};
+            window.Closed+=(s,e)=>{ closed=true;ticker.Stop();ClosePower();if(pending!=null)pending.Cancel();if(share!=null)share.Dispose();CloseRemote();};
             new Flyout(window,Get<Canvas>("FlyoutLayer"),Btn("More"),(group,row)=>{
                 if(group==0) {
                     Page(0);
@@ -137,6 +144,7 @@ namespace WebNet {
             bool browsing=dav!=null, sharing=share!=null;
             Peers.IsEnabled=Box("Search").IsEnabled=free && !sharing && here!=null;
             RemoteControls();
+            PowerControls();
             Btn("CopyLocal").IsEnabled=here!=null; Btn("CopyPeer").IsEnabled=target;
             Btn("StartShare").IsEnabled=free && target && folder!=null && !sharing;
             Btn("StopShare").IsEnabled=sharing; Btn("Choose").IsEnabled=!sharing;
@@ -168,6 +176,10 @@ namespace WebNet {
             var next=list.FirstOrDefault(p=>old!=null && old.ID==p.ID && old.Address==p.Address);
             bool localChanged=here!=ip || (ip!=null && status!=null && status.Self!=null && status.Self.ID!=fresh.Self.ID);
             if (localChanged)CloseRemote();
+            if(Relay!=null && (localChanged || fresh==null || fresh.Peer==null || !fresh.Peer.ContainsKey(Relay.ID))){
+                StopRelay();
+                if(fresh!=null)fresh.Relay=null;
+            }
             if (localChanged || (old!=null && next==null)) {
                 if (pending!=null) pending.Cancel();
                 Reset();
@@ -198,7 +210,9 @@ namespace WebNet {
                 var fresh=await Net.Read();
                 if (closed || networkBusy) return;
                 if(fresh.Connected)Net.Remember();
-                if(!quiet || !fresh.Connected || fresh.Self.Address!=here || status.Self.ID!=fresh.Self.ID ||
+                bool relayChanged=(fresh.Relay==null)!=(Relay==null) || (fresh.Relay!=null && Relay!=null &&
+                    (fresh.Relay.Count!=Relay.Count || fresh.Relay.ID!=Relay.ID || fresh.Relay.MAC!=Relay.MAC));
+                if(!quiet || !fresh.Connected || fresh.Self.Address!=here || status.Self.ID!=fresh.Self.ID || relayChanged ||
                    (Peer!=null && !fresh.Has(here,Peer)) ||
                    !fresh.Devices.Select(d=>d.ToString()+d.ID+d.Trusted+d.Route).SequenceEqual(status.Devices.Select(d=>d.ToString()+d.ID+d.Trusted+d.Route)))
                     Update(fresh);
@@ -231,7 +245,7 @@ namespace WebNet {
             if(Net.Remembered) {
                 NetworkBusy(true);
                 try {Say("正在恢复网络连接…");await Net.Start();}
-                catch(Exception ex){Error(ex);}
+                catch(Exception ex){Error(ex);ticker.Start();return;}
                 finally {NetworkBusy(false);}
             }
             Refresh(false);ticker.Start();
@@ -253,7 +267,7 @@ namespace WebNet {
         }
         async void Disconnect(bool logout) {
             if(networkBusy || here==null)return;
-            if(MessageBox.Show(window,logout?"退出账号并清除本机的免确认列表？共享与远控将停止。":"断开后，将停止本机的全部共享与远控连接。",
+            if(MessageBox.Show(window,logout?"退出账号并清除本机的免确认列表？共享、远控和唤醒转发将停止。":"断开后，将停止本机的共享、远控和唤醒转发。",
                 logout?"退出账号":"断开网络",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
             NetworkBusy(true);
             try {
@@ -371,16 +385,33 @@ namespace WebNet {
                 });
             } catch(Exception ex) {Error(ex);}
         }
+        internal void ApplyLaunchMode(bool startup) {
+            if(!startup)return;
+            window.ShowActivated=false;
+            window.WindowState=WindowState.Minimized;
+        }
         [STAThread]
-        static void Main() {
+        static void Main(string[] args) {
             bool first;
-            using(var single=new Mutex(true,@"Local\WebNet-Desktop-v2-"+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out first)) {
-            if(!first){MessageBox.Show("WebNet 已经打开。");return;}
+            bool startup=LoginStartup.IsLogin(args);
+            string id=@"Local\WebNet-Desktop-v2-"+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+            using(var single=new Mutex(true,id,out first))
+            using(var show=new EventWaitHandle(false,EventResetMode.AutoReset,id+"-show")) {
+            if(!first){if(!startup)show.Set();return;}
             var application=new Application();
             var app=new App();
+            app.ApplyLaunchMode(startup);
+            var reopen=ThreadPool.RegisterWaitForSingleObject(show,(arg,timeout)=>{
+                app.window.Dispatcher.BeginInvoke(new Action(()=>{
+                    if(app.closed)return;
+                    if(app.window.WindowState==WindowState.Minimized)app.window.WindowState=WindowState.Normal;
+                    app.window.Activate();
+                }));
+            },null,Timeout.Infinite,false);
             app.window.Loaded+=(s,e)=>{app.Initialize();};
             Microsoft.Win32.SystemEvents.SessionSwitch+=app.OnSessionSwitch;
             application.Run(app.window);
+            reopen.Unregister(null);
             Microsoft.Win32.SystemEvents.SessionSwitch-=app.OnSessionSwitch;
             try{Mesh.Call(new{Op="stop"});}catch{}
             }

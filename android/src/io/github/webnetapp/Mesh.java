@@ -33,6 +33,8 @@ final class Mesh {
     }
     static final class State {
         Device self;
+        String relayId="",relayName="",relayMac="";
+        int relayCount;
         String status="Stopped";
         final List<Device> peers=new ArrayList<>();
         State(){}
@@ -41,6 +43,11 @@ final class Mesh {
             JSONObject s=o.optJSONObject("Self");
             if(s==null || !"Running".equals(status))return;
             self=new Device(s);
+            JSONObject relay=o.optJSONObject("Relay");
+            if(relay!=null){
+                relayId=relay.optString("ID");relayName=relay.optString("Name");
+                relayMac=relay.optString("MAC");relayCount=relay.optInt("Count");
+            }
             JSONObject remote=o.optJSONObject("Peer");
             if(remote!=null)for(Iterator<String> it=remote.keys();it.hasNext();){
                 JSONObject p=remote.optJSONObject(it.next());
@@ -55,7 +62,7 @@ final class Mesh {
         }
         Device byAddress(String ip){for(Device p:peers)if(p.ip.equals(ip))return p;return null;}
         Device byId(String id){for(Device p:peers)if(p.id.equals(id))return p;return null;}
-        @Override public String toString(){return status+String.valueOf(self)+peers;}
+        @Override public String toString(){return status+String.valueOf(self)+peers+relayId+relayMac+relayCount;}
     }
     static JSONObject call(String op,Object... fields)throws IOException {
         try {

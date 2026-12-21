@@ -13,7 +13,7 @@ import android.widget.*;
 import java.io.*;
 import java.util.*;
 
-public final class MainActivity extends RemoteUi {
+public final class MainActivity extends WakeUi {
     private static final int PICK=10,PERMISSION=12;
     private Uri tree;
     private String label;
@@ -25,12 +25,14 @@ public final class MainActivity extends RemoteUi {
     private final BroadcastReceiver changes=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent) {
             if(!busy && (page==2 || page==0))go(page);else navigation();
+            if(page==4)updatePower();
             serviceError();
         }
     };
     private void serviceError(){
         if(ShareService.error!=null){message(ShareService.error,true);ShareService.error=null;}
         if(ScreenService.error!=null){message(ScreenService.error,true);ScreenService.error=null;}
+        if(WakeService.error!=null){resetRelayProgress();message(WakeService.error,true);WakeService.error=null;}
     }
     private final Runnable poll=new Runnable(){
         @Override public void run(){
@@ -45,15 +47,24 @@ public final class MainActivity extends RemoteUi {
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
         peerId=getPreferences(MODE_PRIVATE).getString("selected-node","");
-        go(ShareService.code==null?0:2);
+        go(openWake(getIntent())?4:ShareService.code==null?0:2);
         if(getPreferences(MODE_PRIVATE).getBoolean("connected",false) && Mesh.state.self==null)startNetwork(false);
+    }
+    private boolean openWake(Intent intent) {
+        return WakeService.active && intent!=null && "io.github.webnetapp.OPEN_WAKE".equals(intent.getAction());
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if(openWake(intent) && !busy)go(4);
     }
     @Override public void onStart(){
         super.onStart();visible=true;
+        getSystemService(NotificationManager.class).cancel(BootNotice.NOTICE);
         IntentFilter f=new IntentFilter(ShareService.UPDATE);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,f,Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(changes,f);
         if(!busy && (page==2 || page==0))go(page);else navigation();
+        if(page==4)updatePower();
         serviceError();poll.run();
     }
     @Override public void onStop(){
@@ -71,11 +82,12 @@ public final class MainActivity extends RemoteUi {
     }
     @Override void go(int index) {
         if(busy){message("正在传输，请等待或取消。",false);return;}
+        if(page==4)rememberDraft();
         hideMenu();keyboard(null);
         if(index!=1 && client!=null)disconnect();
         body.removeAllViews();page=index;
         message(null,false);navigation();
-        if(index==0)home();else if(index==1)files();else if(index==2)sharing();else guide();
+        if(index==0)home();else if(index==1)files();else if(index==2)sharing();else if(index==4)power();else guide();
         body.setBackgroundColor(BG);
     }
     private void startNetwork(boolean interactive) {
@@ -122,6 +134,7 @@ public final class MainActivity extends RemoteUi {
                         else peer="";
                         if(page==0)go(0);
                         else if(!busy && client==null)navigation();
+                        if(page==4)updatePower();
                     }
                     if("NeedsMachineAuth".equals(now.status))loginPolls=0;
                     if(loginPolls>0) {
@@ -137,7 +150,7 @@ public final class MainActivity extends RemoteUi {
     }
     private void account(){
         if(Mesh.state.self==null){startNetwork(true);return;}
-        new AlertDialog.Builder(this).setTitle("网络与登录").setMessage("断开会停止共享和远控。退出账号还将清除此手机记住的免确认授权。")
+        new AlertDialog.Builder(this).setTitle("网络与登录").setMessage("断开会停止共享、远控和唤醒转发。退出账号还将清除此手机记住的免确认授权。")
             .setPositiveButton("断开网络",(d,i)->leave(false)).setNeutralButton("退出账号",(d,i)->leave(true))
             .setNegativeButton("取消",null).show();
     }
@@ -145,6 +158,7 @@ public final class MainActivity extends RemoteUi {
         starting=true;loginPolls=0;
         closeRequests();disconnect();
         stopService(new Intent(this,ScreenService.class));stopService(new Intent(this,ShareService.class));
+        stopService(new Intent(this,WakeService.class));
         getPreferences(MODE_PRIVATE).edit().remove("selected-node").putBoolean("connected",false).apply();
         peer=peerId="";message("正在断开…",false);
         Mesh.network.execute(()->{
@@ -220,6 +234,7 @@ public final class MainActivity extends RemoteUi {
         Mesh.State net=Mesh.state;
         if(net.self==null){message("请先在设备页登录并连接。",true);return;}
         if(net.peers.isEmpty()){message("还没有其他设备。请在另一端登录 WebNet。",false);refreshNetwork();return;}
+        if(page==4)rememberDraft();
         LinearLayout layout=column();pad(layout,16,12);
         EditText search=input("搜索名称或 IP","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         layout.addView(search,FILL,WRAP);gap(layout,10);
@@ -350,6 +365,9 @@ public final class MainActivity extends RemoteUi {
         gap(c,9);c.addView(button("撤销全部信任",0,()->revoke(true)),FILL,WRAP);
         section(p,"03   访问共享文件");c=card(p);
         c.addView(hint("在共享端指定一台设备和一个文件夹，生成临时访问码。在另一端用账号 webnet 和端口 8787 浏览。也支持读取同一网络中的 Twig WebDAV 共享。"));
-        gap(p,16);p.addView(button("WebNet  2.0.1    ·    GitHub",2,()->browser("https://github.com/13115827885/WebNet")),FILL,WRAP);
+        section(p,"04   启动与唤醒");c=card(p);
+        c.addView(hint("开机提醒只显示通知。唤醒电脑需要有线网卡支持网络唤醒。手机在外网时，请在家中另一台在线设备上为本机开启唤醒转发。"));
+        gap(c,8);c.addView(button("启动与唤醒",0,()->go(4)),FILL,WRAP);
+        gap(p,16);p.addView(button("WebNet  2.1.0    ·    GitHub",2,()->browser("https://github.com/13115827885/WebNet")),FILL,WRAP);
     }
 }

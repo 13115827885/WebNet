@@ -22,7 +22,7 @@ try {
         if(!$WixBin) {throw 'Set WIX_BIN to the folder containing WiX 3 candle.exe and light.exe.'}
         & "$WixBin\candle.exe" -nologo -arch x64 -out build\WebNet.wixobj windows\Installer.wxs
         if($LASTEXITCODE){throw 'WiX compile failed'}
-        & "$WixBin\light.exe" -nologo -sval -out dist\WebNet-2.0.1-windows-x64.msi -spdb build\WebNet.wixobj
+        & "$WixBin\light.exe" -nologo -sval -out dist\WebNet-2.1.0-windows-x64.msi -spdb build\WebNet.wixobj
         if($LASTEXITCODE){throw 'MSI build failed'}
     }
 } finally { Pop-Location }

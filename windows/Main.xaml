@@ -72,6 +72,41 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style TargetType="ComboBox" x:Key="networkCard">
+   <Setter Property="Foreground" Value="#202124"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="ComboBox">
+     <Grid>
+      <ToggleButton Focusable="False" ClickMode="Press"
+        IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+       <ToggleButton.Template>
+        <ControlTemplate TargetType="ToggleButton">
+         <Border Name="surface" CornerRadius="5" BorderThickness="1" Background="White" BorderBrush="#CFD3D7">
+          <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Text="&#xE70D;" Margin="0,0,12,0"/>
+         </Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="#F5F7F9"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="#0067C0"/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate>
+       </ToggleButton.Template>
+      </ToggleButton>
+      <TextBlock Text="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"
+       Margin="12,0,35,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+      <Popup Name="PART_Popup" Placement="Bottom" Focusable="False" AllowsTransparency="True"
+          IsOpen="{TemplateBinding IsDropDownOpen}">
+       <Border CornerRadius="6" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Margin="0,3,0,0"
+          MaxHeight="240" BorderBrush="#D7DADE" BorderThickness="1" Padding="5" Background="White">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+       </Border>
+      </Popup>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".6"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
  </Window.Resources>
  <Grid Background="#FAFAFA">
   <Grid.ColumnDefinitions><ColumnDefinition Width="267"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -111,13 +146,14 @@
      <TextBlock Name="Devices" Text="我的设备" Style="{StaticResource hint}" Margin="7,0,0,6"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
+     <Button Name="RelayBadge" Visibility="Collapsed" Style="{StaticResource soft}" Content="唤醒转发已开启" Margin="0,6,0,0" Foreground="#0067C0" Background="#E1EEFA"/>
      <TextBlock Name="ShareBadge" Text="●   未开启共享" Foreground="#5A6069" FontSize="13" Margin="7,10,0,14"/>
      <Border Height="1" Background="#DCE0E5" Margin="0,0,0,12"/>
      <DockPanel>
       <Button Name="Nav3" Style="{StaticResource soft}" Background="Transparent" BorderThickness="0" Padding="7,7">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE897;" FontSize="16"/><TextBlock Text="使用指南"/></StackPanel>
       </Button>
-      <TextBlock Text="v2.0.1" Style="{StaticResource hint}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"/>
+      <TextBlock Text="v2.1.0" Style="{StaticResource hint}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"/>
      </DockPanel>
     </StackPanel>
     <ListBox Name="Peer" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -177,6 +213,7 @@
      <Button Name="Nav0" Style="{StaticResource nav}" Content="设备概览"/>
      <Button Name="Nav1" Style="{StaticResource nav}" Content="远程文件"/>
      <Button Name="Nav2" Style="{StaticResource nav}" Content="本机共享"/>
+     <Button Name="Nav4" Style="{StaticResource nav}" Content="启动与唤醒"/>
     </StackPanel>
    </Grid>
    <ScrollViewer Name="Page0" Grid.Row="2" VerticalScrollBarVisibility="Auto">
@@ -329,6 +366,62 @@
       <StackPanel>
        <TextBlock Style="{StaticResource h2}" Text="03   双向文件访问"/>
        <TextBlock Style="{StaticResource hint}" Margin="0,6,0,0" Text="在共享端选择目标设备和文件夹，开启只读共享。在访问端选中对方，进入远程文件并填写访问码。访问码只在本次共享期间有效，也可读取同一网络内已有的 Twig WebDAV 共享。"/>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+   </ScrollViewer>
+   <ScrollViewer Name="Page4" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+    <StackPanel>
+     <Border Style="{StaticResource card}" Padding="18,14" Margin="0,2,0,0">
+      <DockPanel>
+       <Button Name="RunAtLogin" Content="开启" DockPanel.Dock="Right" Style="{StaticResource soft}" VerticalAlignment="Center" Margin="15,0,0,0"/>
+       <TextBlock Style="{StaticResource icon}" Text="&#xE7E8;" Foreground="#0067C0"/>
+       <StackPanel>
+        <TextBlock Style="{StaticResource h2}" Text="登录 Windows 后自动启动"/>
+        <TextBlock Style="{StaticResource hint}" Margin="0,4,0,0" Text="最小化到任务栏。只恢复组网，远控、共享和唤醒转发保持关闭。"/>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+     <TextBlock Text="远程开机" Style="{StaticResource h2}" Margin="0,16,0,9"/>
+     <Border Style="{StaticResource card}" Padding="18,15">
+      <StackPanel>
+       <DockPanel>
+        <Button Name="CopyMac" DockPanel.Dock="Right" Style="{StaticResource soft}" Padding="11,6" Content="复制本机 MAC" Margin="10,0,0,0"/>
+        <TextBlock Style="{StaticResource hint}" Width="100" VerticalAlignment="Center" Text="本机网卡"/>
+        <ComboBox Name="WakeInterface" Style="{StaticResource networkCard}" MinHeight="36" VerticalContentAlignment="Center" AutomationProperties.Name="本机网卡" ToolTip="选择发送唤醒包的本地网络。若要唤醒本机，把有线网卡的 MAC 填到另一台设备。"/>
+       </DockPanel>
+       <TextBlock Name="InterfaceHint" Style="{StaticResource hint}" Margin="100,4,0,1" Text="唤醒本机时，请把有线网卡的 MAC 填到另一台设备。"/>
+       <Border Height="1" Background="#E8E9EB" Margin="0,11"/>
+       <DockPanel>
+        <Button Name="SaveWake" DockPanel.Dock="Right" Style="{StaticResource soft}" Content="保存目标" Padding="12,6" Margin="10,0,0,0"/>
+        <TextBlock Style="{StaticResource hint}" Width="100" VerticalAlignment="Center" Text="目标 MAC"/>
+        <TextBox Name="WakeMac" FontFamily="Consolas" FontSize="16" MaxLength="24" AutomationProperties.Name="目标电脑的网卡 MAC" ToolTip="要唤醒的电脑有线网卡 MAC，例如 02:12:34:56:78:90"/>
+       </DockPanel>
+       <DockPanel Margin="0,13,0,0">
+        <Button Name="WakeLocal" DockPanel.Dock="Right" Content="局域网唤醒" Margin="10,0,0,0"/>
+        <TextBlock Style="{StaticResource hint}" VerticalAlignment="Center" Text="目标电脑需支持网络唤醒，并与本机在同一局域网。建议先从睡眠状态测试。"/>
+       </DockPanel>
+      </StackPanel>
+     </Border>
+     <TextBlock Text="跨网络唤醒" Style="{StaticResource h2}" Margin="0,16,0,9"/>
+     <Border Style="{StaticResource card}" Padding="18,14">
+      <StackPanel>
+       <DockPanel>
+        <Button Name="WakeVia" DockPanel.Dock="Right" Content="通过对方唤醒" Margin="9,0,0,0" VerticalAlignment="Center"/>
+        <Button Name="ReadWake" DockPanel.Dock="Right" Style="{StaticResource soft}" Content="读取目标" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        <StackPanel>
+         <TextBlock Name="RelayPeer" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Text="请在左侧选择转发设备"/>
+         <TextBlock Style="{StaticResource hint}" Margin="0,4,0,0" Text="对方需要保持在线，并在目标电脑所在的局域网开启转发。"/>
+        </StackPanel>
+       </DockPanel>
+       <Border Height="1" Background="#E8E9EB" Margin="0,11"/>
+       <DockPanel>
+        <Button Name="RelayToggle" DockPanel.Dock="Right" Style="{StaticResource soft}" Content="开启转发" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        <StackPanel>
+         <TextBlock Name="RelayTitle" FontWeight="SemiBold" Text="由本机转发"/>
+         <TextBlock Name="RelayDetail" Style="{StaticResource hint}" Margin="0,4,0,0" Text="仅允许所选设备唤醒上述目标电脑，退出后自动关闭。"/>
+        </StackPanel>
+       </DockPanel>
       </StackPanel>
      </Border>
     </StackPanel>

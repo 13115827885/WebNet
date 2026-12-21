@@ -24,8 +24,14 @@ namespace WebNet {
         public string Dot { get {return Online?"#17884B":"#ADB4BC";} }
         public override string ToString() { return Name + "    " + Address + (Online ? "" : "    · 离线"); }
     }
+    internal sealed class RelayInfo {
+        public string ID,Name,MAC;
+        public int Count;
+    }
     internal sealed class Status {
         public string BackendState,Error,AuthURL,Probe;
+        public string MAC;
+        public RelayInfo Relay;
         public int Handle,Code;
         public long Length;
         public Device Remote;

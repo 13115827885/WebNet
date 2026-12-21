@@ -41,6 +41,8 @@ type device struct {
 
 type result struct {
 	Error, BackendState, AuthURL, Probe string
+	MAC                                 string
+	Relay                               *wakeStatus
 	Self, Remote                        *device
 	Peer                                map[string]*device
 	Handle, Code                        int
@@ -49,6 +51,7 @@ type result struct {
 
 type request struct {
 	Op, Dir, Name, ID, IP, Local, Path, Auth string
+	LAN, MAC                                 string
 	Handle, Port                             int
 	List, ViewOnly                           bool
 	Interactive                              bool
@@ -86,6 +89,7 @@ type engine struct {
 	listeners map[int]*listener
 	trusted   map[string]bool
 	state     string
+	relay     *wakeRelay
 }
 
 var (
@@ -118,6 +122,18 @@ func newEngine(s *tsnet.Server) (*engine, error) {
 	return e, nil
 }
 
+// Auto-start must not silently register a replacement node when its data
+// directory is missing, empty or unreadable. tsnet owns validation of the
+// underlying state. Never copy identity material from another installation.
+func canResume(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "tailscaled.state"))
+	if err != nil {
+		return false
+	}
+	var state map[ipn.StateKey]json.RawMessage
+	return json.Unmarshal(b, &state) == nil && len(state[ipn.MachineKeyStateKey]) > 4
+}
+
 func start(r request) error {
 	if current != nil {
 		if r.Interactive {
@@ -127,6 +143,9 @@ func start(r request) error {
 	}
 	if !filepath.IsAbs(r.Dir) || r.Name == "" {
 		return errors.New("无法创建本机设备。")
+	}
+	if !r.Interactive && !canResume(r.Dir) {
+		return errors.New("未找到原有的设备身份。已暂停自动连接，请核对后手动登录。")
 	}
 	if err := os.MkdirAll(r.Dir, 0700); err != nil {
 		return errors.New("无法打开网络数据目录。")
@@ -180,6 +199,7 @@ func (e *engine) reauthorize() error {
 func (e *engine) shutdown(logout bool) error {
 	e.mu.Lock()
 	e.stopped = true
+	e.relay = nil
 	for id, l := range e.listeners {
 		l.Close()
 		delete(e.listeners, id)
@@ -260,6 +280,10 @@ func (e *engine) status(login bool) (result, error) {
 		}
 		e.applyTrustLocked(d, grantKey(res.Self, d))
 		res.Peer[d.ID] = d
+	}
+	if e.relay != nil {
+		info := e.relay.info
+		res.Relay = &info
 	}
 	return res, nil
 }
@@ -343,6 +367,10 @@ func (e *engine) listen(r request) (result, error) {
 	if (r.Port != filePort && r.Port != controlPort) || (r.Port == filePort && r.ID == "") {
 		return result{}, stale
 	}
+	return e.listenInternal(r)
+}
+
+func (e *engine) listenInternal(r request) (result, error) {
 	s, err := e.status(false)
 	if err != nil || s.BackendState != "Running" || s.Self == nil || s.Self.Address != r.Local {
 		return result{}, stale
@@ -454,6 +482,9 @@ func (e *engine) close(h int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if l := e.listeners[h]; l != nil {
+		if e.relay != nil && e.relay.handle == h {
+			e.relay = nil
+		}
 		l.Close()
 		delete(e.listeners, h)
 		for id, p := range e.pipes {
@@ -521,6 +552,13 @@ func (e *engine) run(r request) (result, error) {
 	switch r.Op {
 	case "probe":
 		return e.probe(r)
+	case "wake-target", "wake-via":
+		return e.wakeRemote(r)
+	case "relay-start":
+		return e.startRelay(r, broadcastWake)
+	case "relay-stop":
+		e.stopRelay()
+		return result{}, nil
 	case "status", "login":
 		return e.status(r.Op == "login")
 	case "listen":
@@ -547,6 +585,9 @@ func (e *engine) run(r request) (result, error) {
 }
 
 func dispatch(r request) (result, error) {
+	if r.Op == "wake-local" || r.Op == "wake-check" {
+		return localWake(r)
+	}
 	runtimeMu.Lock()
 	switch r.Op {
 	case "start":
@@ -568,7 +609,7 @@ func dispatch(r request) (result, error) {
 	e := current
 	runtimeMu.Unlock()
 	if e == nil {
-		if r.Op == "status" || r.Op == "close" {
+		if r.Op == "status" || r.Op == "close" || r.Op == "relay-stop" {
 			return result{BackendState: "Stopped"}, nil
 		}
 		return result{}, notConnected

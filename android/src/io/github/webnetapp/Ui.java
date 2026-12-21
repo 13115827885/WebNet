@@ -142,16 +142,16 @@ abstract class Ui extends Activity {
     }
     void navigation() {
         nav.removeAllViews();
-        int[] icons={R.drawable.devices,R.drawable.folder,R.drawable.share};
-        String[] labels={"设备","文件",ShareService.code==null?"共享":"共享中"};
-        for(int i=0;i<3;i++) {
-            int index=i;boolean selected=i==page;
+        int[] icons={R.drawable.devices,R.drawable.folder,R.drawable.share,R.drawable.power};
+        String[] labels={"设备","文件",ShareService.code==null?"共享":"共享中",WakeService.active?"转发中":"唤醒"};
+        for(int i=0;i<icons.length;i++) {
+            int index=i==3?4:i;boolean selected=index==page;
             LinearLayout slot=column();slot.setGravity(Gravity.CENTER);pad(slot,0,7);
             slot.setOnClickListener(v->go(index));slot.setBackground(ripple(WHITE,6,0));slot.setFocusable(true);
             ImageView image=icon(icons[i],selected?BLUE:MUTED,23);image.setLayoutParams(params(dp(58),dp(31)));pad(image,16,4);
             if(selected)image.setBackground(shape(SOFT,14,0));
             slot.addView(image);gap(slot,3);
-            TextView caption=text(labels[i],12,selected?BLUE:i==2&&ShareService.code!=null?GREEN:MUTED,selected);
+            TextView caption=text(labels[i],12,selected?BLUE:(i==2&&ShareService.code!=null || i==3&&WakeService.active)?GREEN:MUTED,selected);
             caption.setGravity(Gravity.CENTER);slot.addView(caption);
             slot.setSelected(selected);nav.addView(slot,weight());
         }

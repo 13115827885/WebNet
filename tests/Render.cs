@@ -15,10 +15,23 @@ class Render {
             var wpf=new Application();
             var app=new App();
             var window=app.window;
+            var sandbox=Directory.CreateDirectory(Path.GetFullPath("build/login-test-"+Guid.NewGuid().ToString("N"))).FullName;
+            app.LoginOption=()=>new LoginStartup(sandbox,typeof(Render).Assembly.Location);
+            app.ListCards=()=>new List<WakeInterface>{ new WakeInterface {Id="ethernet",Name="以太网",MAC="02:12:34:56:78:90",Wired=true,LAN="192.168.1.12/24"} };
+            app.TargetFile=Path.Combine(sandbox,"target.txt");
+            if(LoginStartup.IsLogin(new[]{"--startup","other"}) || LoginStartup.IsLogin(new string[0]))throw new Exception("Invalid launch flag");
+            app.ApplyLaunchMode(false);
+            if(window.WindowState!=WindowState.Normal || !window.ShowActivated)throw new Exception("Manual launch must open normally");
+            app.ApplyLaunchMode(LoginStartup.IsLogin(new[]{"--startup"}));
+            if(window.WindowState!=WindowState.Minimized || !window.ShowInTaskbar || window.ShowActivated)
+                throw new Exception("Startup must minimize to the taskbar without taking focus");
             window.WindowStartupLocation=WindowStartupLocation.Manual;
-            window.ShowInTaskbar=false;window.ShowActivated=false;
+            window.ShowInTaskbar=false;
             window.Left=-16000;window.Top=-16000;
             window.Show();
+            window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+            if(window.WindowState!=WindowState.Minimized || window.IsActive)throw new Exception("Startup window changed state at first show");
+            window.WindowState=WindowState.Normal;
             var status=new Status{
                 Self=new Device{ID="local", HostName="Studio PC",TailscaleIPs=new[]{"100.65.12.20"}},BackendState="Running",
                 Peer=new Dictionary<string,Device>{{"mobile",new Device{HostName="Pixel 9",OS="android",DNSName="pixel-9.example.ts.net.",ID="mobile",TailscaleIPs=new[]{"100.65.12.21"},Online=true}},
@@ -26,9 +39,32 @@ class Render {
                     {"office",new Device{HostName="Office NAS",OS="linux",ID="nas",TailscaleIPs=new[]{"100.65.12.23"},Online=false}}}
             };
             app.Update(status);
-            for(int i=0;i<5;i++) {
-                app.Page(i%4);
+            for(int i=0;i<6;i++) {
+                app.Page(i==5?0:i);
                 if(i==4) {
+                    var start=app.Get<Button>("RunAtLogin");
+                    if(app.LoginOption().Enabled || !start.IsEnabled)throw new Exception("Autostart must be opt-in");
+                    start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if(!app.LoginOption().Enabled)throw new Exception("Could not add test shortcut");
+                    app.LoginOption().Set(true);
+                    if(Directory.GetFiles(sandbox,"*.lnk").Length!=1)throw new Exception("Duplicate shortcut");
+                    start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if(app.LoginOption().Enabled || File.Exists(Path.Combine(sandbox,LoginStartup.LinkName)))throw new Exception("Shortcut not removed");
+                    var foreign=new LoginStartup(sandbox,Path.Combine(Environment.SystemDirectory,"notepad.exe"));
+                    foreign.Set(true);
+                    bool rejected=false;
+                    try{app.LoginOption().Set(false);}catch(IOException){rejected=true;}
+                    if(!rejected || !foreign.Enabled)throw new Exception("Unrelated shortcut was overwritten");
+                    foreign.Set(false);
+                    app.Get<TextBox>("WakeMac").Text="02:34:56:78:90:AB";
+                    if(!app.Get<Button>("WakeLocal").IsEnabled || !app.Get<Button>("RelayToggle").IsEnabled)throw new Exception("Wake controls unavailable");
+                    if(app.Get<Button>("Host").Content.ToString()!="开启接入" || app.Get<Button>("RelayToggle").Content.ToString()!="开启转发")
+                        throw new Exception("Startup should not start remote control or wake relay");
+                    app.Get<TextBlock>("Notice").Text="可直接唤醒局域网中的设备，或让在线设备代为转发。";
+                    Console.WriteLine("PASS  minimized startup and opt-in shortcut in temporary folder, disabled services");
+                }
+                if(i==5) {
+                    app.Get<TextBlock>("Notice").Text="已连接。请选择另一台安装了 WebNet 的设备。";
                     app.Get<Button>("More").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     var fly=app.Get<Canvas>("FlyoutLayer");
                     if(!fly.IsVisible)throw new Exception("Options menu didn't open");
@@ -43,7 +79,7 @@ class Render {
                 bmp.Render(content);
                 var enc=new PngBitmapEncoder();
                 enc.Frames.Add(BitmapFrame.Create(bmp));
-                using(var file=File.Create("build/screen-"+i+".png"))enc.Save(file);
+                using(var file=File.Create(i==4?"build/screen-power.png":"build/screen-"+(i==5?4:i)+".png"))enc.Save(file);
             }
             var menu=app.Get<Canvas>("FlyoutLayer");
             var submenu=(StackPanel)((Border)menu.Children[1]).Child;
@@ -70,7 +106,8 @@ class Render {
             if(notice.Text!="已保存到测试目录。")throw new Exception("Polling lost action results");
             Console.WriteLine("PASS  login loss, administrator approval, reconnect and periodic refresh");
             window.Close();
-            Console.WriteLine("PASS  WPF rendered all four views");
+            Directory.Delete(sandbox);
+            Console.WriteLine("PASS  WPF rendered all five views");
             return 0;
         } catch(Exception ex) {Console.WriteLine(ex.ToString());return 1;}
     }

@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
- <Product Id="*" Name="WebNet" Language="1033" Version="2.0.1" Manufacturer="WebNet" UpgradeCode="{669131FC-20FD-42F5-A42C-408815C5E98E}">
+ <Product Id="*" Name="WebNet" Language="1033" Version="2.1.0" Manufacturer="WebNet" UpgradeCode="{669131FC-20FD-42F5-A42C-408815C5E98E}">
   <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64" />
   <MajorUpgrade DowngradeErrorMessage="A newer version of WebNet is already installed." />
   <MediaTemplate EmbedCab="yes" />
   <Icon Id="WebNet.ico" SourceFile="build\WebNet.ico"/>
   <Property Id="ARPPRODUCTICON" Value="WebNet.ico"/>
   <Property Id="ARPURLINFOABOUT" Value="https://github.com/13115827885/WebNet"/>
+  <!-- Only remove WebNet's optional startup link on a real uninstall. -->
+  <SetProperty Id="WebNetStartupCleanup" Value="[StartupFolder]" Before="RemoveFiles" Sequence="execute">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</SetProperty>
   <Directory Id="TARGETDIR" Name="SourceDir">
    <Directory Id="LocalAppDataFolder">
     <Directory Id="INSTALLDIR" Name="WebNet">
@@ -17,12 +19,14 @@
       <File Id="License" Source="LICENSE" Name="LICENSE.txt" />
       <RegistryValue Root="HKCU" Key="Software\WebNet" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
       <RemoveFolder Id="AppFolder" On="uninstall"/>
+      <RemoveFile Id="RemoveStartupLink" Name="WebNet (Startup).lnk" Property="WebNetStartupCleanup" On="uninstall"/>
       <Shortcut Id="DesktopLink" Name="WebNet" Directory="DesktopFolder" WorkingDirectory="INSTALLDIR" Target="[INSTALLDIR]WebNet.exe" Icon="WebNet.ico"/>
       <Shortcut Id="StartLink" Name="WebNet" Directory="ProgramMenuFolder" WorkingDirectory="INSTALLDIR" Target="[INSTALLDIR]WebNet.exe" Icon="WebNet.ico"/>
      </Component>
     </Directory>
    </Directory>
    <Directory Id="DesktopFolder"/>
+   <Directory Id="StartupFolder"/>
    <Directory Id="ProgramMenuFolder"/>
   </Directory>
   <Feature Id="Complete" Title="WebNet" Level="1"><ComponentRef Id="WebNetApp"/></Feature>
