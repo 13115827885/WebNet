@@ -1,0 +1,14 @@
+/build/
+/dist/
+/tools/
+/.local/
+*.p12
+*.jks
+*.keystore
+*.pfx
+*.pem
+*.user
+*.log
+local.properties
+.vs/
+.idea/
