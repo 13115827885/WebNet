@@ -31,6 +31,38 @@ func TestLoginOrigins(t *testing.T) {
 		}
 	}
 }
+
+func TestReauthorizeExistingNode(t *testing.T) {
+	if testing.Short() {
+		t.Skip()
+	}
+	n := nodeForTest(t, lab(t), "desktop")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	initial, err := n.status(false)
+	if err != nil || initial.BackendState != "Running" {
+		t.Fatal("test node didn't start")
+	}
+	if err := n.reauthorize(); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := n.status(false); err != nil || after.BackendState != "Running" || after.Self.ID != initial.Self.ID {
+		t.Fatal("interactive retry disturbed a healthy session")
+	}
+	if err := n.client.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s, err := n.status(false)
+	if err != nil || s.BackendState != "NeedsLogin" || s.AuthURL != "" || len(s.Peer) != 0 {
+		t.Fatalf("unexpected logged out state %q: %v", s.BackendState, err)
+	}
+	if err := n.reauthorize(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.node.Up(ctx); err != nil {
+		t.Fatal("same node could not start an interactive login", err)
+	}
+}
 func TestGrantScope(t *testing.T) {
 	a := &device{ID: "first", user: "one"}
 	b := &device{ID: "second", user: "two", HostName: "mobile", Address: "100.80.1.1"}

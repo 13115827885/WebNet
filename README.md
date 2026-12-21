@@ -2,7 +2,16 @@
 
 在 Windows 电脑和安卓手机上各安装一次 WebNet，就可以通过互联网连接设备、双向远程控制、互相浏览和保存文件。界面为简体中文。
 
-**[下载 Windows x64 安装包](https://github.com/13115827885/WebNet/releases/download/v2.0.0/WebNet-2.0.0-windows-x64.msi)　·　[下载安卓 APK](https://github.com/13115827885/WebNet/releases/download/v2.0.0/WebNet-2.0.0-android.apk)**　·　[SHA-256 校验值](https://github.com/13115827885/WebNet/releases/download/v2.0.0/SHA256SUMS.txt)　·　[版本记录](https://github.com/13115827885/WebNet/releases)
+**[下载 Windows x64 安装包](https://github.com/13115827885/WebNet/releases/download/v2.0.1/WebNet-2.0.1-windows-x64.msi)　·　[下载安卓 APK](https://github.com/13115827885/WebNet/releases/download/v2.0.1/WebNet-2.0.1-android.apk)**　·　[SHA-256 校验值](https://github.com/13115827885/WebNet/releases/download/v2.0.1/SHA256SUMS.txt)　·　[版本记录](https://github.com/13115827885/WebNet/releases)
+
+<details>
+<summary>手机扫码下载 WebNet 2.0.1 安卓安装包</summary>
+
+<img src="docs/images/android-qr.png" width="220" alt="扫描二维码从本仓库 GitHub Release 下载 APK">
+
+二维码直接指向本页上方的 GitHub 安卓安装包。
+
+</details>
 
 ![Windows 设备概览，使用演示节点](docs/images/windows.png)
 
@@ -13,6 +22,8 @@
 3. 点「测试连接」查看连接方式和延迟。手机可以使用 4G 或 5G，电脑可以使用有线宽带。直连不可用时，连接可以经加密中继传输。
 
 WebNet 内置 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，直接连接官方协调服务。无需另装 Tailscale、RustDesk、Twig 或自行部署服务器。每个 WebNet 实例有独立的设备身份和网络地址，只承载应用内流量。若已安装 Tailscale，原来的设备记录可以同时存在。重新安装、会话到期或网络策略变化时可能需要重新登录。
+
+若已登录的应用重新显示「等待网页登录」，请点「打开登录页」。若显示「等待管理员批准」，需要网络管理员批准新设备，完成后客户端会自动刷新。2.0.0 与 2.0.1 可互通。
 
 ## 双向远程控制
 

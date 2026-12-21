@@ -51,6 +51,7 @@ type request struct {
 	Op, Dir, Name, ID, IP, Local, Path, Auth string
 	Handle, Port                             int
 	List, ViewOnly                           bool
+	Interactive                              bool
 	Links                                    []link
 	Gateway, Default                         string
 }
@@ -119,6 +120,9 @@ func newEngine(s *tsnet.Server) (*engine, error) {
 
 func start(r request) error {
 	if current != nil {
+		if r.Interactive {
+			return current.reauthorize()
+		}
 		return nil
 	}
 	if !filepath.IsAbs(r.Dir) || r.Name == "" {
@@ -136,6 +140,41 @@ func start(r request) error {
 	var err error
 	current, err = newEngine(srv)
 	return err
+}
+
+// tsnet starts interactive login at startup. If a running node later loses
+// its authorization, polling Status alone need not produce a new login URL.
+// Only ask again on an explicit user action, never on background refresh.
+func (e *engine) reauthorize() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s, err := e.client.StatusWithoutPeers(ctx)
+	if err != nil {
+		return notConnected
+	}
+	if s.BackendState != "NeedsLogin" || validLogin(s.AuthURL) {
+		return nil
+	}
+	// A signed-out backend can also have a new, stopped profile. Reapply
+	// this instance's tsnet configuration before opening the browser.
+	prefs := ipn.NewPrefs()
+	prefs.WantRunning = true
+	prefs.ControlURL = e.node.ControlURL
+	prefs.Hostname = e.node.Hostname
+	if err := e.client.Start(ctx, ipn.Options{UpdatePrefs: prefs}); err != nil {
+		return errors.New("无法恢复内置网络，请关闭 WebNet 后重新打开。")
+	}
+	s, err = e.client.StatusWithoutPeers(ctx)
+	if err != nil {
+		return notConnected
+	}
+	if s.BackendState != "NeedsLogin" || validLogin(s.AuthURL) {
+		return nil
+	}
+	if err := e.client.StartLoginInteractive(ctx); err != nil {
+		return errors.New("无法重新发起网页登录，请检查网络连接后重试。")
+	}
+	return nil
 }
 
 func (e *engine) shutdown(logout bool) error {

@@ -55,6 +55,20 @@ class Render {
             app.Get<TextBox>("Search").Text="pixel";
             if(app.Get<ListBox>("Peer").Items.Count!=1)throw new Exception("Search filter failed");
             Console.WriteLine("PASS  search, device switch reset, submenu rendering and command");
+            var notice=app.Get<TextBlock>("Notice");
+            notice.Text="已连接。请选择另一台安装了 WebNet 的设备。";
+            app.Update(new Status { BackendState="NeedsLogin" });
+            if(!notice.Text.Contains("登录") || notice.Text.Contains("已连接") ||
+                app.Get<Button>("StartShare").IsEnabled || app.Get<Button>("Remote").IsEnabled ||
+                app.Get<ListBox>("Peer").Items.Count!=0)throw new Exception("Stale session after authentication lost");
+            app.Update(new Status { BackendState="NeedsMachineAuth" });
+            if(!notice.Text.Contains("管理员批准"))throw new Exception("Machine approval notice missing");
+            app.Update(status);
+            if(!notice.Text.Contains("已连接"))throw new Exception("Reconnect notice missing");
+            notice.Text="已保存到测试目录。";
+            app.Update(status);
+            if(notice.Text!="已保存到测试目录。")throw new Exception("Polling lost action results");
+            Console.WriteLine("PASS  login loss, administrator approval, reconnect and periodic refresh");
             window.Close();
             Console.WriteLine("PASS  WPF rendered all four views");
             return 0;

@@ -16,8 +16,8 @@ using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("WebNet")]
 [assembly: AssemblyDescription("WebNet 设备互联")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyFileVersion("2.0.1.0")]
 
 namespace WebNet {
     internal sealed partial class App {
@@ -65,7 +65,7 @@ namespace WebNet {
             var p=Peer;
             Label("Title").Text=page==3?"使用指南":p==null?(here==null?"欢迎使用 WebNet":"选择设备"):p.Name;
             Label("PeerIcon").Text=page==3?"\uE897":p==null?"\uE772":p.Symbol;
-            Label("PeerState").Text=page==3?"WebNet   /   2.0.0":p==null?(here==null?"一个应用，连接设备、远程控制和访问文件。":"选择左侧设备即可开始。"):p.Online?"●  在线":"●  离线";
+            Label("PeerState").Text=page==3?"WebNet   /   2.0.1":p==null?(here==null?"一个应用，连接设备、远程控制和访问文件。":"选择左侧设备即可开始。"):p.Online?"●  在线":"●  离线";
             Label("PeerState").Foreground=Color(page!=3 && p!=null && p.Online?"#0B7A40":"#59626D");
             Label("PeerInfo").Text=page==3 || p==null?"":"     ·     "+p.Platform+"     ·     "+p.Address+(String.IsNullOrEmpty(p.Route)?"":"     ·     "+p.Route);
             Btn("CopyPeer").Visibility=page==3?Visibility.Collapsed:Visibility.Visible;
@@ -152,13 +152,23 @@ namespace WebNet {
             if(here==null || Peer==null)throw new InvalidOperationException("请先连接网络并选择目标设备。");
             return Peer;
         }
+        void NetworkNotice(string state,bool lost=false) {
+            if(here!=null)Say("已连接。请选择另一台安装了 WebNet 的设备。");
+            else if(state=="NeedsLogin")Say(lost?"网络登录已失效，请点「打开登录页」重新登录。":"请在浏览器完成登录，或点「打开登录页」重试。",lost);
+            else if(state=="NeedsMachineAuth")Say("正在等待网络管理员批准此设备。");
+            else if(state=="Starting")Say("正在连接内置网络…");
+            else Say(lost?"网络已断开，请重新连接。":"选择「登录并连接」，使用同一账号加入网络。",lost);
+        }
         internal void Update(Status fresh) {
             var old=Peer;
+            string previous=status==null?"Stopped":status.BackendState;
+            bool wasConnected=here!=null;
             var ip=fresh!=null && fresh.Connected ? fresh.Self.Address : null;
             var list=ip==null?new List<Device>():fresh.Devices;
             var next=list.FirstOrDefault(p=>old!=null && old.ID==p.ID && old.Address==p.Address);
-            if (here!=ip || (status!=null && status.Self!=null && fresh!=null && fresh.Self!=null && status.Self.ID!=fresh.Self.ID))CloseRemote();
-            if (here!=ip || (old!=null && next==null)) {
+            bool localChanged=here!=ip || (ip!=null && status!=null && status.Self!=null && status.Self.ID!=fresh.Self.ID);
+            if (localChanged)CloseRemote();
+            if (localChanged || (old!=null && next==null)) {
                 if (pending!=null) pending.Cancel();
                 Reset();
                 if (share!=null) Stop("设备身份或组网状态发生变化，已停止共享。");
@@ -177,6 +187,7 @@ namespace WebNet {
             Label("Local").Text=here==null?Environment.MachineName:fresh.Self.Name;
             Btn("Connect").Content=here==null?(state=="NeedsLogin"?"打开登录页":"登录并连接"):"断开网络";
             Btn("Logout").IsEnabled=here!=null;
+            if(previous!=state || wasConnected!=(here!=null))NetworkNotice(state,wasConnected && here==null);
             Controls();
         }
         async void Refresh(bool quiet) {
@@ -187,14 +198,12 @@ namespace WebNet {
                 var fresh=await Net.Read();
                 if (closed || networkBusy) return;
                 if(fresh.Connected)Net.Remember();
-                if (!quiet || here==null || share!=null || dav!=null || pending==null) {
-                    bool changed=here!=null && !fresh.Connected;
-                    if(!quiet || changed || !fresh.Connected || fresh.Self.Address!=here || Peer==null ||
-                       !fresh.Has(here,Peer) || !fresh.Devices.Select(d=>d.ToString()+d.ID+d.Trusted+d.Route).SequenceEqual(status.Devices.Select(d=>d.ToString()+d.ID+d.Trusted+d.Route)))
-                        Update(fresh);
-                    if(quiet && fresh.Connected && Label("Notice").Text.Contains("登录"))Say("已连接。请选择另一台安装了 WebNet 的设备。");
-                    if(!quiet) Say(here==null?"选择「登录并连接」，使用同一账号加入网络。":Peer==null?"请选择同一网络中的另一台设备。":"已刷新设备列表。");
-                }
+                if(!quiet || !fresh.Connected || fresh.Self.Address!=here || status.Self.ID!=fresh.Self.ID ||
+                   (Peer!=null && !fresh.Has(here,Peer)) ||
+                   !fresh.Devices.Select(d=>d.ToString()+d.ID+d.Trusted+d.Route).SequenceEqual(status.Devices.Select(d=>d.ToString()+d.ID+d.Trusted+d.Route)))
+                    Update(fresh);
+                if(!quiet && here==null)NetworkNotice(fresh.BackendState);
+                else if(!quiet)Say(Peer==null?"请选择同一网络中的另一台设备。":"已刷新设备列表。");
             } catch(Exception ex) {
                 if(!closed) { bool lost=share!=null || here!=null; Update(null); if(!quiet || lost)Error(ex); }
             } finally {refreshing=false;Btn("Refresh").IsEnabled=true;}
@@ -238,7 +247,7 @@ namespace WebNet {
                 var fresh=await Net.Read();
                 Update(fresh);
                 if(fresh.Connected){Net.Remember();Say("网络已连接。");}
-                else Say(fresh.BackendState=="NeedsMachineAuth"?"请让网络管理员批准此设备。":"请在浏览器完成登录，返回后会自动刷新。");
+                else NetworkNotice(fresh.BackendState);
             } catch(Exception ex){Error(ex);}
             finally {NetworkBusy(false);}
         }

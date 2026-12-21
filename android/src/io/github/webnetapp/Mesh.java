@@ -92,7 +92,7 @@ final class Mesh {
             call("links","Links",links,"Default",name,"Gateway",gateway);
         }catch(Exception ignored){}
     }
-    static void start(Context context)throws IOException {
+    static void start(Context context,boolean interactive)throws IOException {
         Context app=context.getApplicationContext();
         ConnectivityManager cm=app.getSystemService(ConnectivityManager.class);
         if(!observing) {
@@ -105,7 +105,7 @@ final class Mesh {
         links(cm);
         String model=Build.MODEL.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");
         if(model.length()>52)model=model.substring(0,52);
-        call("start","Dir",new File(app.getNoBackupFilesDir(),"network").getAbsolutePath(),"Name","webnet-"+(model.isEmpty()?"android":model));
+        call("start","Dir",new File(app.getNoBackupFilesDir(),"network").getAbsolutePath(),"Name","webnet-"+(model.isEmpty()?"android":model),"Interactive",interactive);
     }
     static State refresh()throws IOException {return state=new State(call("status"));}
     static void stop(boolean logout)throws IOException {

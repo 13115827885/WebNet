@@ -15,7 +15,7 @@ try {
     $bt=(Resolve-Path -LiteralPath $BuildTools).Path
     $framework=(Resolve-Path -LiteralPath "$Platform\android.jar").Path
     $java="$Jdk\bin\java.exe"
-    $output='dist\WebNet-2.0.0-android.apk'
+    $output='dist\WebNet-2.0.1-android.apk'
     $store=Join-Path $SigningDir 'webnet-release.p12'
     $vault=Join-Path $SigningDir 'password.dpapi'
     if($NewKey) {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
- <Product Id="*" Name="WebNet" Language="1033" Version="2.0.0" Manufacturer="WebNet" UpgradeCode="{669131FC-20FD-42F5-A42C-408815C5E98E}">
+ <Product Id="*" Name="WebNet" Language="1033" Version="2.0.1" Manufacturer="WebNet" UpgradeCode="{669131FC-20FD-42F5-A42C-408815C5E98E}">
   <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64" />
   <MajorUpgrade DowngradeErrorMessage="A newer version of WebNet is already installed." />
   <MediaTemplate EmbedCab="yes" />

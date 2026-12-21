@@ -66,14 +66,14 @@ namespace WebNet {
         public static Task<Status> Read() {
             return Task.Run(()=>Mesh.Call(new {Op="status"}));
         }
-        public static Task Start() {
-            return Task.Run(()=>{Mesh.Call(new {Op="start",Dir=Home,Name=NodeName()});});
+        public static Task Start(bool interactive=false) {
+            return Task.Run(()=>{Mesh.Call(new {Op="start",Dir=Home,Name=NodeName(),Interactive=interactive});});
         }
         public static void Remember() {
             if(!Remembered && Directory.Exists(Home)) File.WriteAllText(Marker,"1");
         }
         public static async Task Connect() {
-            await Start().ConfigureAwait(false);
+            await Start(true).ConfigureAwait(false);
             for(int i=0;i<60;i++) {
                 var status=await Task.Run(()=>Mesh.Call(new {Op="login"})).ConfigureAwait(false);
                 if(status.Connected || status.BackendState=="NeedsMachineAuth") return;

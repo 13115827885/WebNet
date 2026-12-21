@@ -35,7 +35,7 @@ $env:WIX_BIN = (Resolve-Path tools/wix/tools/bin).Path
 ./scripts/windows.ps1 -Render
 ```
 
-输出 `dist/WebNet-2.0.0-windows-x64.msi`。使用 `-SkipMsi` 可只构建程序与网络库。调试运行时，`build/WebNet.exe` 和 `build/webnetcore.dll` 需要位于同一目录。必须保留应用程序清单中的 Windows 版本声明。
+输出 `dist/WebNet-2.0.1-windows-x64.msi`。使用 `-SkipMsi` 可只构建程序与网络库。调试运行时，`build/WebNet.exe` 和 `build/webnetcore.dll` 需要位于同一目录。必须保留应用程序清单中的 Windows 版本声明。
 
 ## 安卓通用 APK
 
@@ -47,7 +47,7 @@ $env:WIX_BIN = (Resolve-Path tools/wix/tools/bin).Path
 ./scripts/android.ps1
 ```
 
-输出 `dist/WebNet-2.0.0-android.apk`。构建使用 AAPT2、javac、D8、zipalign 和 apksigner。网络库通过 JNI 加载，包含 arm64-v8a、armeabi-v7a、x86_64。每个原生库都按 16 KiB 段对齐。脚本检查签名和 ZIP 对齐。
+输出 `dist/WebNet-2.0.1-android.apk`。构建使用 AAPT2、javac、D8、zipalign 和 apksigner。网络库通过 JNI 加载，包含 arm64-v8a、armeabi-v7a、x86_64。每个原生库都按 16 KiB 段对齐。脚本检查签名和 ZIP 对齐。
 
 - 默认签名目录是当前用户的 `%LOCALAPPDATA%\WebNetSigning`。请保管好私钥、DPAPI 加密密码文件以及受保护的离线备份，切勿上传到 Git 或发布页。
 - 可以通过 `-SigningDir` 指向现有签名目录。密钥库文件名为 `webnet-release.p12`，别名为 `webnet`。现有密钥可在受保护的构建环境中提供 `WEBNET_STOREPASS`。

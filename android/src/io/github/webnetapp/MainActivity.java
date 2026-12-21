@@ -84,7 +84,7 @@ public final class MainActivity extends RemoteUi {
         message("正在连接内置网络…",false);
         Mesh.network.execute(()->{
             try {
-                Mesh.start(this);
+                Mesh.start(this,interactive);
                 runOnUiThread(()->{
                     starting=false;
                     if(isDestroyed())return;
@@ -123,6 +123,7 @@ public final class MainActivity extends RemoteUi {
                         if(page==0)go(0);
                         else if(!busy && client==null)navigation();
                     }
+                    if("NeedsMachineAuth".equals(now.status))loginPolls=0;
                     if(loginPolls>0) {
                         if(url.startsWith("https://login.tailscale.com/a/")){
                             loginPolls=0;
@@ -171,7 +172,7 @@ public final class MainActivity extends RemoteUi {
         TextView local=hint(ok?"●  已连接":net.status.equals("NeedsLogin")?"○  等待网页登录":net.status.equals("NeedsMachineAuth")?"○  等待管理员批准":net.status.equals("Starting")?"○  正在连接":"○  未连接");
         local.setTextColor(ok?GREEN:MUTED);
         LinearLayout state=row();state.addView(local,weight());
-        state.addView(button(ok?"管理网络":"登录并连接",ok?2:1,this::account));c.addView(state);
+        state.addView(button(ok?"管理网络":net.status.equals("NeedsLogin")?"打开登录页":"登录并连接",ok?2:1,this::account));c.addView(state);
         if(!ok) {
             section(p,"只需要 WebNet");c=card(p);
             c.addView(text("连接你的手机和电脑",17,INK,true));gap(c,8);
@@ -349,6 +350,6 @@ public final class MainActivity extends RemoteUi {
         gap(c,9);c.addView(button("撤销全部信任",0,()->revoke(true)),FILL,WRAP);
         section(p,"03   访问共享文件");c=card(p);
         c.addView(hint("在共享端指定一台设备和一个文件夹，生成临时访问码。在另一端用账号 webnet 和端口 8787 浏览。也支持读取同一网络中的 Twig WebDAV 共享。"));
-        gap(p,16);p.addView(button("WebNet  2.0.0    ·    GitHub",2,()->browser("https://github.com/13115827885/WebNet")),FILL,WRAP);
+        gap(p,16);p.addView(button("WebNet  2.0.1    ·    GitHub",2,()->browser("https://github.com/13115827885/WebNet")),FILL,WRAP);
     }
 }

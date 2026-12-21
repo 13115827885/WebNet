@@ -14,6 +14,12 @@ try {
     New-Item -ItemType Directory -Force $build | Out-Null
     $env:CGO_ENABLED=1
     $env:GOOS=$Platform
+    # A shared library built with -buildvcs=false has no main VCS revision.
+    # Identify the actual pinned upstream module and the embedding application.
+    $tsVersion=& go list -mod=readonly -m -f '{{.Version}}' tailscale.com
+    if($LASTEXITCODE -or $tsVersion -notmatch '^v(\d+\.\d+\.\d+)$'){throw 'Unexpected tsnet module version'}
+    $stamp=$Matches[1]+'-webnet'
+    $ldflags="-s -w -X tailscale.com/version.longStamp=$stamp -X tailscale.com/version.shortStamp=$stamp"
     $modules=@{}
     function Find-Licenses {
         $list=& go list -mod=readonly -tags ts_omit_logtail -deps -f '{{if and .Module (not .Module.Main)}}{{.Module.Path}} {{.Module.Version}}|{{.Module.Dir}}{{end}}' .
@@ -29,7 +35,7 @@ try {
         $env:CC='x86_64-w64-mingw32-clang.exe'
         $env:CXX='x86_64-w64-mingw32-clang++.exe'
         Find-Licenses
-        & go build -mod=readonly -trimpath -buildvcs=false -tags ts_omit_logtail -buildmode=c-shared -ldflags '-s -w' -o "$build\webnetcore.dll" .
+        & go build -mod=readonly -trimpath -buildvcs=false -tags ts_omit_logtail -buildmode=c-shared -ldflags $ldflags -o "$build\webnetcore.dll" .
         if($LASTEXITCODE){throw 'Could not build Windows core'}
     } else {
         if(!$Ndk){ throw 'Set ANDROID_NDK_HOME to Android NDK r28c.' }
@@ -47,7 +53,7 @@ try {
             $env:CXX="clang++.exe --target=$target"
             New-Item -ItemType Directory -Force "$build\lib\$abi" | Out-Null
             Find-Licenses
-            & go build -mod=readonly -trimpath -buildvcs=false -tags ts_omit_logtail -buildmode=c-shared -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' -o "$build\lib\$abi\libwebnet.so" .
+            & go build -mod=readonly -trimpath -buildvcs=false -tags ts_omit_logtail -buildmode=c-shared -ldflags "$ldflags -extldflags=-Wl,-z,max-page-size=16384" -o "$build\lib\$abi\libwebnet.so" .
             if($LASTEXITCODE){throw "Could not build Android core $abi"}
         }
     }

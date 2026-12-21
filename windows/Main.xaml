@@ -117,7 +117,7 @@
       <Button Name="Nav3" Style="{StaticResource soft}" Background="Transparent" BorderThickness="0" Padding="7,7">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE897;" FontSize="16"/><TextBlock Text="使用指南"/></StackPanel>
       </Button>
-      <TextBlock Text="v2.0.0" Style="{StaticResource hint}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"/>
+      <TextBlock Text="v2.0.1" Style="{StaticResource hint}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"/>
      </DockPanel>
     </StackPanel>
     <ListBox Name="Peer" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
