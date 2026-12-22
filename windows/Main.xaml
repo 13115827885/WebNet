@@ -153,7 +153,7 @@
       <Button Name="Nav3" Style="{StaticResource soft}" Background="Transparent" BorderThickness="0" Padding="7,7">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE897;" FontSize="16"/><TextBlock Text="使用指南"/></StackPanel>
       </Button>
-      <TextBlock Text="v2.2.0" Style="{StaticResource hint}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"/>
+      <TextBlock Text="v2.2.1" Style="{StaticResource hint}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"/>
      </DockPanel>
     </StackPanel>
     <ListBox Name="Peer" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -358,7 +358,7 @@
      <Border Margin="0,14,0,0" Style="{StaticResource card}">
       <StackPanel>
        <TextBlock Style="{StaticResource h2}" Text="02   远控接入与免确认"/>
-       <TextBlock Style="{StaticResource hint}" Margin="0,6,0,12" Text="电脑控制手机时，先在手机选中本机，开启接入和通知。点「连接手机」后在手机通知中同意。也可先在手机点「提前授权一次」，允许共享整个屏幕，保持解锁，10 分钟内可直接连接一次。操作手机需另开「远程手势」。信任只免去 WebNet 内的询问。"/>
+       <TextBlock Style="{StaticResource hint}" Margin="0,6,0,12" Text="手机选中本机并开启接入，按提示允许通知。要操作手机，请先启用「WebNet 远程手势」，再授权控制。可在手机通知中同意，或提前授权共享整个屏幕。保持解锁，10 分钟内可直接连接一次。信任只免去 WebNet 内的询问。"/>
        <Button HorizontalAlignment="Left" Name="RevokeAll" Style="{StaticResource soft}" Content="撤销全部信任"/>
       </StackPanel>
      </Border>

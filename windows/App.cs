@@ -16,8 +16,8 @@ using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("WebNet")]
 [assembly: AssemblyDescription("WebNet 设备互联")]
-[assembly: AssemblyVersion("2.2.0.0")]
-[assembly: AssemblyFileVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.2.1.0")]
+[assembly: AssemblyFileVersion("2.2.1.0")]
 
 namespace WebNet {
     internal sealed partial class App {
@@ -66,7 +66,7 @@ namespace WebNet {
             var p=Peer;
             Label("Title").Text=page==3?"使用指南":p==null?(here==null?"欢迎使用 WebNet":"选择设备"):p.Name;
             Label("PeerIcon").Text=page==3?"\uE897":p==null?"\uE772":p.Symbol;
-            Label("PeerState").Text=page==3?"WebNet   /   2.2.0":p==null?(here==null?"一个应用，连接设备、远程控制和访问文件。":"选择左侧设备即可开始。"):p.Online?"●  在线":"●  离线";
+            Label("PeerState").Text=page==3?"WebNet   /   2.2.1":p==null?(here==null?"一个应用，连接设备、远程控制和访问文件。":"选择左侧设备即可开始。"):p.Online?"●  在线":"●  离线";
             Label("PeerState").Foreground=Color(page!=3 && p!=null && p.Online?"#0B7A40":"#59626D");
             Label("PeerInfo").Text=page==3 || p==null?"":"     ·     "+p.Platform+"     ·     "+p.Address+(String.IsNullOrEmpty(p.Route)?"":"     ·     "+p.Route);
             Btn("CopyPeer").Visibility=page>=3?Visibility.Collapsed:Visibility.Visible;

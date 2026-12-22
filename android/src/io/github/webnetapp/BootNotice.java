@@ -11,16 +11,14 @@ import java.io.IOException;
 // foreground server at boot. Only a tap on the notification opens WebNet.
 public final class BootNotice extends BroadcastReceiver {
     static final int NOTICE=41;
-    private static final String CHANNEL="webnet_boot";
+    private static final String CHANNEL=NoticeUse.Channel.BOOT.id;
     private static ComponentName name(Context context){return new ComponentName(context,BootNotice.class);}
     static boolean enabled(Context context){
         return context.getSharedPreferences("startup",Context.MODE_PRIVATE).getBoolean("opted",false)
                 && context.getPackageManager().getComponentEnabledSetting(name(context))==PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
     }
     static boolean available(Context context){
-        NotificationManager manager=context.getSystemService(NotificationManager.class);
-        NotificationChannel channel=manager.getNotificationChannel(CHANNEL);
-        return manager.areNotificationsEnabled() && (channel==null || channel.getImportance()!=NotificationManager.IMPORTANCE_NONE);
+        return NotificationAccess.blocked(context,NoticeUse.BOOT)==null;
     }
     private static int boot(Context context){
         return Settings.Global.getInt(context.getContentResolver(),Settings.Global.BOOT_COUNT,-1);
@@ -47,7 +45,7 @@ public final class BootNotice extends BroadcastReceiver {
         int count=boot(context);
         if(count>=0 && count==prefs.getInt("last",-1))return;
         NotificationManager nm=context.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"开机提醒",NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,NoticeUse.Channel.BOOT.title,NotificationManager.IMPORTANCE_LOW));
         PendingIntent open=PendingIntent.getActivity(context,NOTICE,new Intent(context,MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification note=new Notification.Builder(context,CHANNEL)

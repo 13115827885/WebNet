@@ -12,7 +12,7 @@ import java.util.Arrays;
 public final class AccessService extends Service {
     private static final String STOP="io.github.webnetapp.STOP_ACCESS";
     private static final String REJECT="io.github.webnetapp.REJECT_REQUEST";
-    private static final String CHANNEL="webnet_access", REQUEST="webnet_access_requests";
+    private static final String CHANNEL=NoticeUse.Channel.LISTENER.id, REQUEST=NoticeUse.Channel.INCOMING.id;
     static final String OPEN="io.github.webnetapp.OPEN_ACCESS";
     private static final int NOTICE=49, PROMPT=51;
     private static final int IMMUTABLE=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
@@ -58,9 +58,7 @@ public final class AccessService extends Service {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),IMMUTABLE);
     }
     private boolean notifications(){
-        return nm.areNotificationsEnabled() &&
-            nm.getNotificationChannel(CHANNEL).getImportance()!=NotificationManager.IMPORTANCE_NONE &&
-            nm.getNotificationChannel(REQUEST).getImportance()!=NotificationManager.IMPORTANCE_NONE;
+        return NotificationAccess.blocked(this,NoticeUse.ACCESS)==null;
     }
     private void showStatus(){
         PendingIntent close=PendingIntent.getService(this,92,new Intent(this,AccessService.class).setAction(STOP),IMMUTABLE);
@@ -98,9 +96,9 @@ public final class AccessService extends Service {
             scope=Tunnel.check(address,peer);
             if(!scope.network.equals(intent.getStringExtra("network")))throw new IOException("设备身份已变化，请重新确认。");
             nm=getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL,"后台接入",NotificationManager.IMPORTANCE_LOW));
-            nm.createNotificationChannel(new NotificationChannel(REQUEST,"远控请求",NotificationManager.IMPORTANCE_HIGH));
-            if(!notifications())throw new IOException("请允许后台接入和远控请求通知。");
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL,NoticeUse.Channel.LISTENER.title,NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel(REQUEST,NoticeUse.Channel.INCOMING.title,NotificationManager.IMPORTANCE_HIGH));
+            if(!notifications())throw new IOException("请检查后台接入、远控请求和远程控制通知。");
             current=this;
             showStatus();changed();
             Mesh.network.execute(()->{
@@ -124,9 +122,6 @@ public final class AccessService extends Service {
         @Override public void run(){
             if(!ready())return;
             if(!notifications()){finish("通知已关闭，后台接入已停止。");return;}
-            if(ScreenService.running() && nm.getNotificationChannel(ScreenService.CHANNEL)!=null &&
-               nm.getNotificationChannel(ScreenService.CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)
-                ScreenService.stopFor(AccessService.this);
             Mesh.network.execute(()->{
                 try {
                     if(stopping)return;

@@ -6,6 +6,15 @@ public final class MobileTests {
         System.out.println("PASS  "+reason);
     }
     public static void main(String[] args) {
+        check(NoticeUse.ACCESS.blocked(false,channel->true)==NoticeUse.Channel.APP,"global denial takes precedence over individual channels");
+        check(NoticeUse.ACCESS.blocked(true,c->c!=NoticeUse.Channel.INCOMING)==NoticeUse.Channel.INCOMING,"disabled request notifications target the correct channel");
+        check(NoticeUse.ACCESS.blocked(true,c->c!=NoticeUse.Channel.LISTENER)==NoticeUse.Channel.LISTENER,"disabled listener notifications target the correct channel");
+        check(NoticeUse.ACCESS.blocked(true,c->c!=NoticeUse.Channel.SCREEN)==NoticeUse.Channel.SCREEN,"disabled screen notifications are caught before consent");
+        check(NoticeUse.SHARE.blocked(true,c->c==NoticeUse.Channel.SHARE)==null,"file access is independent of remote control notifications");
+        check(NoticeUse.SHARE.blocked(true,c->false)==NoticeUse.Channel.SHARE,"file sharing links to its own notification channel");
+        check(NoticeUse.RELAY.blocked(true,c->false)==NoticeUse.Channel.RELAY,"wake relay links to its own notification channel");
+        check(NoticeUse.BOOT.blocked(true,c->false)==NoticeUse.Channel.BOOT,"boot reminders link to their own notification channel");
+        check(NoticeUse.ACCESS.blocked(true,c->true)==null,"return from settings rechecks the current state");
         Viewport v=new Viewport();
         v.resize(1280,680,1920,1080);
         float normal=v.width();

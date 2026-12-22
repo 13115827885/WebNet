@@ -11,7 +11,7 @@ public final class ShareService extends Service {
     static final String OPEN="io.github.webnetapp.OPEN_SHARE";
     static final String STOP="io.github.webnetapp.STOP";
     static final String UPDATE="io.github.webnetapp.UPDATE";
-    static final String CHANNEL="webnet_sharing";
+    private static final String CHANNEL=NoticeUse.Channel.SHARE.id;
     static volatile String code,peer,ip,label,error;
     static volatile boolean direct;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -26,9 +26,8 @@ public final class ShareService extends Service {
                 try {
                     Mesh.refresh();
                     Tunnel now=Tunnel.check(peer,peerId);
-                    NotificationManager manager=getSystemService(NotificationManager.class);
-                    if(!active.network.equals(now.network) || !manager.areNotificationsEnabled() ||
-                        manager.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)throw new IOException();
+                    if(!active.network.equals(now.network) ||
+                        NotificationAccess.blocked(ShareService.this,NoticeUse.SHARE)!=null)throw new IOException();
                     if(!stopped)handler.postDelayed(this,5000);
                 }catch(Exception e){if(!stopped){error="网络、设备或通知权限变化，已停止共享。";stopSelf();}}
             });
@@ -54,8 +53,8 @@ public final class ShareService extends Service {
             if(!active.network.equals(intent.getStringExtra("network")))throw new IOException();
             final boolean byDevice=intent.getBooleanExtra("direct",false);
             NotificationManager nm=getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL,"只读共享",NotificationManager.IMPORTANCE_LOW));
-            if(!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL,NoticeUse.Channel.SHARE.title,NotificationManager.IMPORTANCE_LOW));
+            if(NotificationAccess.blocked(this,NoticeUse.SHARE)!=null)
                 throw new IOException("请先在系统中允许只读共享通知。");
             Intent open=new Intent(this,MainActivity.class).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
             int opts=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;

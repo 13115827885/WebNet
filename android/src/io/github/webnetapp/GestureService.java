@@ -23,7 +23,10 @@ public final class GestureService extends AccessibilityService {
     }
     @Override public void onInterrupt(){handler.removeCallbacksAndMessages(null);}
     @Override public void onDestroy(){
-        if(instance==this)instance=null;
+        if(instance==this){
+            instance=null;
+            ScreenService.gesturesStopped();
+        }
         onInterrupt();super.onDestroy();
     }
     static boolean enabled(){return instance!=null;}

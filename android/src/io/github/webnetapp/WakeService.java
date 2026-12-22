@@ -11,7 +11,7 @@ import java.net.InetAddress;
 // Optional one-session relay. It never starts on boot. The incoming request
 // has no address, port, path or shell command, just a checked target MAC.
 public final class WakeService extends Service {
-    static final String CHANNEL="webnet_wake";
+    private static final String CHANNEL=NoticeUse.Channel.RELAY.id;
     private static final String STOP="io.github.webnetapp.STOP_WAKE";
     static volatile boolean active;
     static volatile String error;
@@ -66,6 +66,9 @@ public final class WakeService extends Service {
             Mesh.network.execute(()->{
                 try {
                     if(stopped)return;
+                    if(NotificationAccess.blocked(WakeService.this,NoticeUse.RELAY)!=null){
+                        finish("通知已关闭，唤醒转发已停止。");return;
+                    }
                     Mesh.State s=Mesh.refresh();
                     if(!paired(s) || !source.equals(s.relayId) || !network.equals(connectivity.getActiveNetwork())
                             || !lan.equals(local(connectivity)))throw new IOException();
@@ -88,8 +91,8 @@ public final class WakeService extends Service {
             if(network==null || !lan.equals(intent.getStringExtra("lan")) || !paired(Mesh.state))
                 throw new IOException("网络或设备已变更，请重新确认。");
             NotificationManager nm=getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL,"唤醒转发",NotificationManager.IMPORTANCE_LOW));
-            if(!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL,NoticeUse.Channel.RELAY.title,NotificationManager.IMPORTANCE_LOW));
+            if(NotificationAccess.blocked(this,NoticeUse.RELAY)!=null)
                 throw new IOException("转发期间需要显示通知，未开启唤醒转发。");
             int opts=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
             PendingIntent open=PendingIntent.getActivity(this,42,new Intent(this,MainActivity.class)

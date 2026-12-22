@@ -92,7 +92,7 @@ namespace WebNet {
             } catch(Exception ex){
                 if(closed)return;
                 if(phone && viewer==null && ex is IOException)
-                    Say("无法连接手机。请在手机选中本机并「开启接入」，允许通知和后台运行，确认两端网络在线。",true);
+                    Say("无法连接手机。请在手机选中本机，点「开启接入」并允许通知。若通知已关闭，在「系统后台设置」检查通知和后台活动。",true);
                 else Error(ex);
             } finally {calling=false;viewer=null;RemoteControls();}
         }

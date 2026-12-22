@@ -1,11 +1,8 @@
 package io.github.webnetapp;
 
-import android.Manifest;
 import android.app.*;
 import android.content.*;
-import android.content.pm.PackageManager;
 import android.net.*;
-import android.os.Build;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
@@ -13,7 +10,6 @@ import java.io.IOException;
 import org.json.JSONObject;
 
 abstract class WakeUi extends RemoteUi {
-    private static final int BOOT_ALERT=61, RELAY_ALERT=62;
     private EditText mac;
     private TextView via,viaDetail,relayState,relayHelp,startText;
     private Button loginNotice,sendLocal,query,sendVia,allow,save;
@@ -120,19 +116,14 @@ abstract class WakeUi extends RemoteUi {
             keyboard(null);updatePower();
         }catch(Exception e){fail(e);}
     }
-    private boolean needsNotice(int request){
-        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},request);
-            return true;
-        }
-        return false;
-    }
     private void toggleBoot(){
         if(savingNotice)return;
+        if(BootNotice.enabled(this))setBoot(false);
+        else notices.request(NoticeUse.BOOT,()->setBoot(true));
+    }
+    private void setBoot(boolean enable){
+        if(page!=4 || savingNotice || BootNotice.enabled(this)==enable)return;
         try{
-            boolean enable=!BootNotice.enabled(this);
-            if(enable && needsNotice(BOOT_ALERT))return;
-            if(enable && !BootNotice.available(this)){message("请先在系统中允许开机提醒通知。",true);return;}
             savingNotice=true;updatePower();
             jobs.execute(()->{
                 boolean success;
@@ -149,22 +140,15 @@ abstract class WakeUi extends RemoteUi {
             });
         }catch(Exception e){savingNotice=false;updatePower();message("系统不允许修改开机提醒。",true);}
     }
-    @Override public void onRequestPermissionsResult(int request,String[] names,int[] result){
-        super.onRequestPermissionsResult(request,names,result);
-        if(page!=4 || (request!=BOOT_ALERT && request!=RELAY_ALERT))return;
-        if(result.length==0 || result[0]!=PackageManager.PERMISSION_GRANTED){
-            message("未获通知权限，已保持关闭。",true);return;
-        }
-        if(request==BOOT_ALERT && !BootNotice.enabled(this))toggleBoot();
-        if(request==RELAY_ALERT && !WakeService.active)confirm("relay-start");
-    }
     private void toggleRelay(){
         if(WakeService.active){
             stoppingRelay=true;
             stopService(new Intent(this,WakeService.class));
             message("正在停止转发…",false);
             updatePower();
-        }else if(!needsNotice(RELAY_ALERT))confirm("relay-start");
+        }else notices.request(NoticeUse.RELAY,()->{
+            if(page==4 && !WakeService.active)confirm("relay-start");
+        });
     }
     private void confirm(String operation) {
         if(sending)return;

@@ -2,10 +2,10 @@
 
 在 Windows 电脑和安卓手机上各安装一次 WebNet，就可以通过互联网连接设备、双向远程控制、互相浏览和保存文件。界面为简体中文。
 
-**[下载 Windows x64 安装包](https://github.com/13115827885/WebNet/releases/download/v2.2.0/WebNet-2.2.0-windows-x64.msi)　·　[下载安卓 APK](https://github.com/13115827885/WebNet/releases/download/v2.2.0/WebNet-2.2.0-android.apk)**　·　[SHA-256 校验值](https://github.com/13115827885/WebNet/releases/download/v2.2.0/SHA256SUMS.txt)　·　[版本记录](https://github.com/13115827885/WebNet/releases)
+**[下载 Windows x64 安装包](https://github.com/13115827885/WebNet/releases/download/v2.2.1/WebNet-2.2.1-windows-x64.msi)　·　[下载安卓 APK](https://github.com/13115827885/WebNet/releases/download/v2.2.1/WebNet-2.2.1-android.apk)**　·　[SHA-256 校验值](https://github.com/13115827885/WebNet/releases/download/v2.2.1/SHA256SUMS.txt)　·　[版本记录](https://github.com/13115827885/WebNet/releases)
 
 <details>
-<summary>手机扫码下载 WebNet 2.2.0 安卓安装包</summary>
+<summary>手机扫码下载 WebNet 2.2.1 安卓安装包</summary>
 
 <img src="docs/images/android-qr.png" width="220" alt="扫描二维码从本仓库 GitHub Release 下载 APK">
 
@@ -23,7 +23,7 @@
 
 WebNet 内置 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，直接连接官方协调服务。无需另装 Tailscale、RustDesk、Twig 或自行部署服务器。它只承载应用内流量。电脑上若还装有独立 Tailscale 客户端，管理页会分别列出原客户端和 `webnet-` 开头的 WebNet 节点。两者各有自己的[设备身份](https://tailscale.com/docs/concepts/tailscale-identity)。
 
-若已登录的应用重新显示「等待网页登录」，请点「打开登录页」。若显示「等待管理员批准」，需要网络管理员批准新设备，完成后客户端会自动刷新。建议两端都更新到 2.2.0。2.0 和 2.1 的客户端可以继续使用访问码和普通远控请求。唤醒转发需要两端都使用 2.1.0 或更高版本。
+若已登录的应用重新显示「等待网页登录」，请点「打开登录页」。若显示「等待管理员批准」，需要网络管理员批准新设备，完成后客户端会自动刷新。安卓 2.2.1 可以与 Windows 2.2.0 配合使用。2.0 和 2.1 的客户端可以继续使用访问码和普通远控请求。唤醒转发需要两端都使用 2.1.0 或更高版本。
 
 ### 升级时保留同一台设备
 
@@ -45,12 +45,14 @@ WebNet 内置 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，直
 ### 电脑连接后台的手机
 
 1. 手机在「设备」页选中要使用的电脑。「手势设置」里可以手动启用「WebNet 远程手势」。不开启时只能观看。请先了解这项系统权限的作用，再按需开启。
-2. 点「开启接入」，核对设备并允许通知。可切到其他应用。电脑选中手机后点「连接手机」。普通请求会出现在手机通知栏，点「查看请求」确认并授权共享整个屏幕。
-3. **需要电脑点一下就连上时**，先在手机点「提前授权一次」并完成安卓全屏共享授权。保持解锁，可以切到其他应用。指定电脑在 10 分钟内点「连接手机」即可进入一次，无需再打开 WebNet。倒计时只限制发起连接的时间。连接结束、锁屏或撤销后需重新授权。
+2. 点「开启接入」，核对设备并允许通知。若提示通知被关闭，点「去通知设置」，打开系统总开关或提示中指明的分类。回到 WebNet 再点「开启接入」，可切到其他应用。电脑选中手机后点「连接手机」。普通请求会出现在手机通知栏，点「查看请求」确认并授权共享整个屏幕。
+3. **需要电脑点一下就连上时**，先在手机核对按钮。要操作手机，点「提前授权一次 · 可操作」→「授权控制」，在安卓系统中同意共享整个屏幕。若显示「仅观看」，可从弹窗进入「手势设置」，待远程手势启用后再授权。保持解锁，可以切到其他应用。指定电脑在 10 分钟内点「连接手机」即可进入一次，无需再打开 WebNet。倒计时只限制发起连接的时间。连接结束、锁屏或撤销后需重新授权。
 4. 电脑可单击、拖动、用滚轮滑动、右键返回，或点「主屏幕」离开手机上的 WebNet。系统授权窗口、锁屏、WebNet 自身按钮和受保护内容可能无法显示或操作。
 5. 手机可从通知「撤销授权」「停止控制」或「关闭接入」。关闭接入会结束当前远控。电脑上点「断开」可结束会话。
 
-如果设备切到后台后仍会断开，在手机点「系统后台设置」，检查通知和应用的后台活动、电池限制。接入由用户手动开启，并保留[前台服务通知](https://developer.android.com/develop/background-work/services/fgs/service-types)。在支持的系统上划掉最近任务后可继续接收请求。系统回收进程、强行停止、重启或更新应用后请重新开启。应用不会强行唤起界面或解锁手机。参见 [Android 后台界面限制](https://developer.android.com/guide/components/activities/secure-bal) 和 [Android 屏幕共享授权](https://developer.android.com/media/grow/media-projection)。
+在手机「设备」页点「系统后台设置」→「通知设置」可直接检查 WebNet 的通知。后台接入用到「后台接入」「远控请求」「远程控制」三个分类。只读共享、开机提醒、唤醒转发各用自己的分类。回到应用后会复查结果，进入设置不会自行开启这些功能。
+
+如果设备切到后台后仍会断开，在手机点「系统后台设置」→「打开应用信息」，检查应用的后台活动和电池限制。接入由用户手动开启，并保留[前台服务通知](https://developer.android.com/develop/background-work/services/fgs/service-types)。在支持的系统上划掉最近任务后可继续接收请求。系统回收进程、强行停止、重启或更新应用后请重新开启。应用不会强行唤起界面或解锁手机。参见 [Android 后台界面限制](https://developer.android.com/guide/components/activities/secure-bal) 和 [Android 屏幕共享授权](https://developer.android.com/media/grow/media-projection)。
 
 ![安卓平板布局，演示网络中的一次授权与撤销](docs/images/android-tablet.png)
 

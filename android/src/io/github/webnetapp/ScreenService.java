@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Exists only for a single Android-approved MediaProjection. */
 public final class ScreenService extends Service {
     static final String STOP="io.github.webnetapp.STOP_SCREEN";
-    static final String CHANNEL="webnet_screen";
+    private static final String CHANNEL=NoticeUse.Channel.SCREEN.id;
     static volatile String error;
     static final class Session {
         final AccessService owner;
@@ -26,7 +26,7 @@ public final class ScreenService extends Service {
         volatile boolean ready,ended;
         ScreenService service;
         Session(AccessService source,Mesh.SocketLink s,boolean trust,boolean input){
-            owner=source;stream=s;grant=trust && s!=null;gestures=input && GestureService.enabled();
+            owner=source;stream=s;grant=trust && s!=null;gestures=input;
             Tunnel t=source.scope;
             window=s!=null?null:new AccessWindow(t.identity,t.local,t.target.id,t.target.ip,SystemClock.elapsedRealtime());
         }
@@ -46,11 +46,18 @@ public final class ScreenService extends Service {
     }
     static void begin(Context c,AccessService owner,Mesh.SocketLink stream,boolean grant,boolean allowInput,Intent token)throws IOException {
         if(!owner.ready() || owner.pending()!=null)throw new IOException("接入状态已变化，请重新授权。");
+        if(allowInput && !GestureService.enabled())throw new IOException("远程手势已关闭，请检查手势设置后重新授权。");
         Session next=new Session(owner,stream,grant,allowInput);
         if(!active.compareAndSet(null,next))throw new IOException("已有进行中的会话。");
         error=null;
         try{c.startForegroundService(new Intent(c,ScreenService.class).putExtra("approval",token));}
         catch(RuntimeException e){active.compareAndSet(next,null);throw e;}
+    }
+    static void gesturesStopped(){
+        Session s=active.get();
+        if(s==null || s.ended || !s.gestures)return;
+        error="远程手势已关闭，本次控制授权已结束。";
+        stopFor(s.owner);
     }
     static void stopFor(AccessService source){
         Session s=active.get();
@@ -68,9 +75,7 @@ public final class ScreenService extends Service {
         if(s==null || s.owner!=owner || s.stream!=null || s.window==null || s.service==null || !s.service.unlocked())return false;
         Mesh.Device self=Mesh.state.self;
         if(self==null || !s.window.claim(self.id,self.ip,io.peer.id,io.peer.ip,SystemClock.elapsedRealtime()))return false;
-        if(s.gestures && !GestureService.enabled()){
-            error="手势权限已关闭。请重新授权观看或操作。";s.service.finishSession();return false;
-        }
+        if(s.gestures && !GestureService.enabled()){gesturesStopped();return false;}
         s.stream=io;s.service.startStream();
         return true;
     }
@@ -105,8 +110,8 @@ public final class ScreenService extends Service {
     private void changed(){sendBroadcast(new Intent(ShareService.UPDATE).setPackage(getPackageName()));}
     private void foreground(String name) {
         NotificationManager nm=getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"远程控制",NotificationManager.IMPORTANCE_DEFAULT));
-        if(!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,NoticeUse.Channel.SCREEN.title,NotificationManager.IMPORTANCE_DEFAULT));
+        if(NotificationAccess.blocked(this,NoticeUse.ACCESS)!=null)
             throw new IllegalStateException("需要远控通知。");
         boolean standby=session.stream==null;
         int opts=PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE;
@@ -168,6 +173,7 @@ public final class ScreenService extends Service {
         try{
             if(session.window!=null)measureScreen();
             if(!unlocked() || display!=null)throw new IOException();
+            if(session.gestures && !GestureService.enabled()){gesturesStopped();return;}
             if(session.window!=null)foreground(session.stream.peer.name);
             double scale=Math.min(1.0,1440.0/Math.max(w,h));
             width=Math.max(2,((int)(w*scale))&~1);height=Math.max(2,((int)(h*scale))&~1);

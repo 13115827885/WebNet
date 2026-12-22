@@ -5,7 +5,7 @@ try {
     & .\scripts\test-windows.ps1 -TwigPort $TwigPort -TestPassword $TestPassword
     $src='android\src\io\github\webnetapp'
     $tests='build\java-tests'
-    & "$env:JAVA_HOME\bin\javac.exe" -encoding UTF-8 -d $tests "$src\DavClient.java" "$src\DavServer.java" "$src\MenuAim.java" tests\DavTests.java "$src\AccessWindow.java" "$src\Viewport.java" tests\MobileTests.java "$src\RemoteWire.java" tests\WireTests.java
+    & "$env:JAVA_HOME\bin\javac.exe" -encoding UTF-8 -d $tests "$src\DavClient.java" "$src\DavServer.java" "$src\MenuAim.java" tests\DavTests.java "$src\NoticeUse.java" "$src\AccessWindow.java" "$src\Viewport.java" tests\MobileTests.java "$src\RemoteWire.java" tests\WireTests.java
     if($LASTEXITCODE){throw 'Java compile failed'}
     & "$env:JAVA_HOME\bin\java.exe" -cp $tests io.github.webnetapp.MobileTests
     if($LASTEXITCODE){throw 'Mobile session or viewport tests failed'}

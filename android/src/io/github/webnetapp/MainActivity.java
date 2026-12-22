@@ -1,9 +1,7 @@
 package io.github.webnetapp;
 
-import android.Manifest;
 import android.app.*;
 import android.content.*;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.*;
 import android.provider.DocumentsContract;
@@ -14,10 +12,8 @@ import java.io.*;
 import java.util.*;
 
 public final class MainActivity extends WakeUi {
-    private static final int PICK=10,PERMISSION=12;
+    private static final int PICK=10;
     private Uri tree;
-    private Tunnel approvedFolder;
-    private Uri approvedUri;
     private String label;
     private boolean fetching,starting;
     private String rendered="";
@@ -46,7 +42,7 @@ public final class MainActivity extends WakeUi {
     };
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        setup();
+        setup();notices.restore(state);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
         peerId=getPreferences(MODE_PRIVATE).getString("selected-node","");
@@ -72,11 +68,17 @@ public final class MainActivity extends WakeUi {
         if(page==4)updatePower();
         serviceError();poll.run();handler.post(this::handleRequests);
     }
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);notices.save(state);
+    }
+    @Override public void onResume(){
+        super.onResume();notices.resumed();
+    }
     @Override public void onStop(){
         visible=false;backgroundRequestUi();handler.removeCallbacks(poll);unregisterReceiver(changes);super.onStop();
     }
     @Override public void onDestroy(){
-        releaseRequestUi();disconnect();jobs.shutdownNow();handler.removeCallbacksAndMessages(null);super.onDestroy();
+        notices.destroy();releaseRequestUi();disconnect();jobs.shutdownNow();handler.removeCallbacksAndMessages(null);super.onDestroy();
     }
     @Override public void onBackPressed() {
         if(flyout!=null){hideMenu();return;}
@@ -350,7 +352,6 @@ public final class MainActivity extends WakeUi {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),PICK);
         }catch(Exception e){fail(e);}
     }
-    private boolean grantDirect;
     private void confirmShare(){
         try {
             Tunnel t=Tunnel.check(peer,peerId);
@@ -362,34 +363,23 @@ public final class MainActivity extends WakeUi {
             new AlertDialog.Builder(this).setTitle("确认只读共享")
                 .setMessage("允许 "+t.target.name+" ("+peer+") 读取「"+label+"」及其子目录？\n\n划掉 WebNet 后仍会共享，点通知中的「停止共享」可立即关闭。")
                 .setView(settings).setPositiveButton("开启",(d,i)->{
-                    approvedFolder=t;approvedUri=folder;grantDirect=direct.isChecked();
-                    if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
-                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},PERMISSION);
-                    else startSharing();
+                    boolean byDevice=direct.isChecked();
+                    notices.request(NoticeUse.SHARE,()->startSharing(t,folder,byDevice));
                 }).setNegativeButton("取消",null).show();
         }catch(Exception e){fail(e);}
     }
-    private void startSharing(){
-        Tunnel t=approvedFolder;Uri folder=approvedUri;
-        approvedFolder=null;approvedUri=null;
+    private void startSharing(Tunnel t,Uri folder,boolean byDevice){
         try{
-            if(t==null || !t.network.equals(Tunnel.check(peer,peerId).network) || !t.target.ip.equals(peer) ||
+            if(page!=2 || !t.network.equals(Tunnel.check(peer,peerId).network) || !t.target.ip.equals(peer) ||
                folder==null || !folder.equals(tree))throw new IOException("设备或目录已变化，请重新确认。");
-            if(!getSystemService(NotificationManager.class).areNotificationsEnabled())throw new IOException("请允许共享通知，方便随时停止。");
             // The service needs a temporary read grant for the selected tree and
             // its children when Android removes the picker Activity's task.
             Intent start=new Intent(this,ShareService.class).setData(folder)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
                 .putExtra("peerId",peerId).putExtra("peer",peer).putExtra("label",label)
-                .putExtra("network",t.network).putExtra("direct",grantDirect);
+                .putExtra("network",t.network).putExtra("direct",byDevice);
             startForegroundService(start);remember(peer);
         }catch(Exception ex){fail(ex);}
-    }
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] result) {
-        super.onRequestPermissionsResult(request,permissions,result);
-        if(request!=PERMISSION)return;
-        if(result.length>0 && result[0]==PackageManager.PERMISSION_GRANTED)startSharing();
-        else {approvedFolder=null;approvedUri=null;message("未开启共享，需要先允许通知。",true);}
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
@@ -410,13 +400,13 @@ public final class MainActivity extends WakeUi {
         LinearLayout c=card(p);c.addView(hint("在手机和电脑的 WebNet 中登录同一 Tailscale 账号。内置网络只供 WebNet 使用，选择以 webnet- 开头的设备即可。"));
         gap(c,9);c.addView(button("网络与登录",0,this::account),FILL,WRAP);
         section(p,"02   远控与信任");c=card(p);
-        c.addView(hint("选择电脑并开启后台接入，再从通知查看请求。提前授权可让指定电脑在 10 分钟内直接连一次，锁屏或断开后需重新授权。手动开启远程手势后才能操作。控制电脑时点「全屏」收起工具栏，点顶部手柄恢复。"));
+        c.addView(hint("选择电脑并允许通知，再开启接入。想让电脑操作手机，请先到「手势设置」启用 WebNet 远程手势，再选择「提前授权一次 · 可操作」。确认共享整个屏幕后，指定电脑可在 10 分钟内直接连一次。锁屏或断开后需重新授权。控制电脑时点「全屏」收起工具栏，点顶部手柄恢复。"));
         gap(c,9);c.addView(button("撤销全部信任",0,()->revoke(true)),FILL,WRAP);
         section(p,"03   访问共享文件");c=card(p);
         c.addView(hint("选定一台设备和一个文件夹，向对方提供本次访问码。仅凭设备连接需单独确认。后台接入与文件共享权限独立，通知栏可分别关闭。支持现有 Twig WebDAV 共享。"));
         section(p,"04   启动与唤醒");c=card(p);
         c.addView(hint("开机提醒只显示通知。唤醒电脑需要有线网卡支持网络唤醒。手机在外网时，请在家中另一台在线设备上为本机开启唤醒转发。"));
         gap(c,8);c.addView(button("启动与唤醒",0,()->go(4)),FILL,WRAP);
-        gap(p,16);p.addView(button("WebNet  2.2.0    ·    GitHub",2,()->browser("https://github.com/13115827885/WebNet")),FILL,WRAP);
+        gap(p,16);p.addView(button("WebNet  2.2.1    ·    GitHub",2,()->browser("https://github.com/13115827885/WebNet")),FILL,WRAP);
     }
 }

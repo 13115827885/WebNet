@@ -108,7 +108,7 @@ namespace WebNet {
                 if(reply<1 || reply>3)throw new IOException(stream.Peer.Android?
                     "手机未授权、请求已过期或正在共享。请检查手机通知，保持解锁并允许共享整个屏幕。":"对方未允许此次远控或请求已超时。");
                 mode=reply;
-                status.Text=mode==RemoteWire.Watch?"仅观看  ·  如需操作，请先断开并在手机开启「远程手势」":
+                status.Text=mode==RemoteWire.Watch?"仅观看  ·  请断开，在手机开启「远程手势」后重新授权控制":
                     mode==RemoteWire.Touch?"手机控制  ·  点「主屏幕」离开 WebNet，右键返回，滚轮滑动":"桌面控制  ·  单击、拖动或滚动";
                 home.Visibility=back.Visibility=mode==RemoteWire.Touch?Visibility.Visible:Visibility.Collapsed;
                 commands.Add(RemoteWire.Command(RemoteWire.Alive));
