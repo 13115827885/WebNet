@@ -22,13 +22,17 @@ namespace WebNet {
             bool ready=here!=null, enabled=host!=null;
             var p=Peer;
             Btn("Host").IsEnabled=ready && !calling && viewer==null && !locked;
-            Btn("Remote").IsEnabled=ready && p!=null && !calling && viewer==null && incoming==null;
-            Btn("Remote").Content=calling?"正在连接…":"请求控制";
+            bool phone=p!=null && p.Android;
+            Btn("Remote").IsEnabled=ready && p!=null && !calling && viewer==null && incoming==null && !locked;
+            Btn("Remote").Content=calling?"正在连接…":phone?"连接手机":"请求控制";
             Btn("Host").Content=incoming!=null?"停止控制":enabled?"关闭接入":"开启接入";
             Btn("Revoke").Visibility=p!=null && p.Trusted?Visibility.Visible:Visibility.Collapsed;
             Label("TargetTitle").Text=p==null?"控制另一台设备":"控制 "+p.Name;
             Label("TargetTitle").TextTrimming=TextTrimming.CharacterEllipsis;
-            Label("RemoteInfo").Text="对方开启接入后，可查看画面、点击和拖动。";
+            Label("RemoteInfo").Text=phone?
+                (!p.Online?"手机离线。请检查 WebNet 后台运行权限和手机网络。":
+                "手机开启接入后会收到通知。提前授权一次后可直接连接。"):
+                "对方开启接入后，可查看画面、点击和拖动。";
             Label("HostTitle").Text=incoming!=null?"接入设备  ·  "+incoming.Peer.Name:enabled?"●   接入已开启":"允许控制本机";
             Label("HostTitle").Foreground=Color(enabled?"#0B7A40":"#1A1A1A");
             Label("HostTitle").TextTrimming=TextTrimming.CharacterEllipsis;
@@ -74,18 +78,23 @@ namespace WebNet {
             if(viewer!=null || calling || incoming!=null || locked)return;
             calling=true;
             int version=++callVersion;
+            bool phone=false;
             RemoteControls();
             try {
-                var device=RequirePeer();string local=here;
-                Say("正在向 "+device.Name+" 请求远程控制…");
+                var device=RequirePeer();string local=here;phone=device.Android;
+                Say(phone?"正在连接手机。有提前授权时直接进入，否则请在手机通知中同意。":"正在向 "+device.Name+" 请求远程控制…");
                 using(var io=await Task.Run(()=>Mesh.Dial(local,device,RemoteWire.Port))) {
                     if(closed || version!=callVersion || here!=local || Peer==null || Peer.ID!=device.ID)return;
                     viewer=new RemoteViewer(window,io);
                     await viewer.Show();
                 }
                 Say("远控已结束。");
-            } catch(Exception ex){if(!closed)Error(ex);}
-            finally {calling=false;viewer=null;RemoteControls();}
+            } catch(Exception ex){
+                if(closed)return;
+                if(phone && viewer==null && ex is IOException)
+                    Say("无法连接手机。请在手机选中本机并「开启接入」，允许通知和后台运行，确认两端网络在线。",true);
+                else Error(ex);
+            } finally {calling=false;viewer=null;RemoteControls();}
         }
         void ToggleHost() {
             if(host!=null){StopHost();Say("接入已关闭。");return;}

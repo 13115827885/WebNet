@@ -3,10 +3,10 @@ package io.github.webnetapp;
 import java.io.IOException;
 
 final class Tunnel {
-    final String local,network;
+    final String local,network,identity;
     final Mesh.Device target;
     private Tunnel(Mesh.Device self,Mesh.Device target) {
-        local=self.ip;
+        local=self.ip;identity=self.id;
         network=self.id+"/"+local+"/"+target.id;
         this.target=target;
     }

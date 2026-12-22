@@ -39,6 +39,21 @@ class Render {
                     {"office",new Device{HostName="Office NAS",OS="linux",ID="nas",TailscaleIPs=new[]{"100.65.12.23"},Online=false}}}
             };
             app.Update(status);
+            if(app.Get<Button>("Remote").Content.ToString()!="连接手机" ||
+                !app.Get<TextBlock>("RemoteInfo").Text.Contains("提前授权") ||
+                !app.Get<TextBlock>("FileHint").Text.Contains("留空"))throw new Exception("Phone control or file instructions unavailable");
+            app.Get<Button>("Preset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if(app.Get<TextBlock>("FileHint").Text.Contains("留空") || !app.Get<TextBlock>("FileHint").Text.Contains("Twig"))
+                throw new Exception("Twig needs credentials");
+            app.Get<Button>("Preset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var mobile=status.Peer["mobile"];
+            app.Get<TextBlock>("Latency").Text="48 ms";mobile.Online=false;
+            app.Update(status);
+            if(app.Get<TextBlock>("Latency").Text!="" || !app.Get<TextBlock>("RemoteInfo").Text.Contains("离线"))
+                throw new Exception("Stale phone online indicator");
+            mobile.Online=true;
+            app.Update(status);
+            Console.WriteLine("PASS  Android background control, offline hints and device-only file access hints");
             for(int i=0;i<6;i++) {
                 app.Page(i==5?0:i);
                 if(i==4) {
@@ -88,6 +103,8 @@ class Render {
             app.Get<PasswordBox>("Secret").Password="fixture";
             app.Get<ListBox>("Peer").SelectedIndex=1;
             if(app.Get<PasswordBox>("Secret").Password!="")throw new Exception("Previous peer password retained");
+            if(app.Get<Button>("Remote").Content.ToString()!="请求控制" || app.Get<TextBlock>("FileHint").Text.Contains("留空"))
+                throw new Exception("Previous phone controls retained on switching to a PC");
             app.Get<TextBox>("Search").Text="pixel";
             if(app.Get<ListBox>("Peer").Items.Count!=1)throw new Exception("Search filter failed");
             Console.WriteLine("PASS  search, device switch reset, submenu rendering and command");

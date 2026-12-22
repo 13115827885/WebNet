@@ -16,6 +16,8 @@ import java.util.*;
 public final class MainActivity extends WakeUi {
     private static final int PICK=10,PERMISSION=12;
     private Uri tree;
+    private Tunnel approvedFolder;
+    private Uri approvedUri;
     private String label;
     private boolean fetching,starting;
     private String rendered="";
@@ -26,10 +28,11 @@ public final class MainActivity extends WakeUi {
         @Override public void onReceive(Context context,Intent intent) {
             if(!busy && (page==2 || page==0))go(page);else navigation();
             if(page==4)updatePower();
-            serviceError();
+            serviceError();handleRequests();
         }
     };
     private void serviceError(){
+        if(AccessService.error!=null){message(AccessService.error,true);AccessService.error=null;}
         if(ShareService.error!=null){message(ShareService.error,true);ShareService.error=null;}
         if(ScreenService.error!=null){message(ScreenService.error,true);ScreenService.error=null;}
         if(WakeService.error!=null){resetRelayProgress();message(WakeService.error,true);WakeService.error=null;}
@@ -47,7 +50,7 @@ public final class MainActivity extends WakeUi {
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
         peerId=getPreferences(MODE_PRIVATE).getString("selected-node","");
-        go(openWake(getIntent())?4:ShareService.code==null?0:2);
+        go(openWake(getIntent())?4:AccessService.OPEN.equals(getIntent().getAction())?0:ShareService.code==null?0:2);
         if(getPreferences(MODE_PRIVATE).getBoolean("connected",false) && Mesh.state.self==null)startNetwork(false);
     }
     private boolean openWake(Intent intent) {
@@ -56,6 +59,8 @@ public final class MainActivity extends WakeUi {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if(openWake(intent) && !busy)go(4);
+        else if(!busy && AccessService.OPEN.equals(intent.getAction()))go(0);
+        else if(!busy && ShareService.OPEN.equals(intent.getAction()))go(2);
     }
     @Override public void onStart(){
         super.onStart();visible=true;
@@ -65,13 +70,13 @@ public final class MainActivity extends WakeUi {
         else registerReceiver(changes,f);
         if(!busy && (page==2 || page==0))go(page);else navigation();
         if(page==4)updatePower();
-        serviceError();poll.run();
+        serviceError();poll.run();handler.post(this::handleRequests);
     }
     @Override public void onStop(){
-        visible=false;handler.removeCallbacks(poll);unregisterReceiver(changes);pauseRequests();super.onStop();
+        visible=false;backgroundRequestUi();handler.removeCallbacks(poll);unregisterReceiver(changes);super.onStop();
     }
     @Override public void onDestroy(){
-        closeRequests();disconnect();jobs.shutdownNow();handler.removeCallbacksAndMessages(null);super.onDestroy();
+        releaseRequestUi();disconnect();jobs.shutdownNow();handler.removeCallbacksAndMessages(null);super.onDestroy();
     }
     @Override public void onBackPressed() {
         if(flyout!=null){hideMenu();return;}
@@ -83,12 +88,23 @@ public final class MainActivity extends WakeUi {
     @Override void go(int index) {
         if(busy){message("正在传输，请等待或取消。",false);return;}
         if(page==4)rememberDraft();
+        int scrollY=index==0 && page==0 && body.getChildCount()>0?body.getChildAt(0).getScrollY():0;
         hideMenu();keyboard(null);
+        if(index==2 && ShareService.code!=null)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if(index!=1 && client!=null)disconnect();
         body.removeAllViews();page=index;
         message(null,false);navigation();
         if(index==0)home();else if(index==1)files();else if(index==2)sharing();else if(index==4)power();else guide();
         body.setBackgroundColor(BG);
+        if(scrollY>0 && body.getChildAt(0) instanceof ScrollView){
+            View content=body.getChildAt(0);
+            content.post(()->content.scrollTo(0,scrollY));
+        }
+    }
+    @Override public void onConfigurationChanged(android.content.res.Configuration cfg){
+        super.onConfigurationChanged(cfg);
+        if(page==0 && visible && !busy)go(0);
     }
     private void startNetwork(boolean interactive) {
         if(starting)return;
@@ -126,16 +142,20 @@ public final class MainActivity extends WakeUi {
                         catch(Exception e){disconnect();go(1);message("设备身份已变化，请重新连接。",true);}
                     }
                     if(now.self==null){latency=measured="";if(accepting())closeRequests();}
-                    if(flyout==null && !rendered.equals(now.toString())) {
-                        rendered=now.toString();
+                    // Android may bind the gesture service after the first Activity frame.
+                    String uiState=now.toString()+"|"+GestureService.enabled();
+                    if(flyout==null && !rendered.equals(uiState)) {
+                        rendered=uiState;
                         Mesh.Device chosen=now.byId(peerId);
                         if(chosen==null && !now.peers.isEmpty() && peer.isEmpty() && peerId.isEmpty())chosen=now.peers.get(0);
+                        if(chosen==null || !chosen.online || !chosen.ip.equals(peer))latency=measured="";
                         if(chosen!=null){peerId=chosen.id;peer=chosen.ip;}
                         else peer="";
                         if(page==0)go(0);
                         else if(!busy && client==null)navigation();
                         if(page==4)updatePower();
                     }
+                    handleRequests();
                     if("NeedsMachineAuth".equals(now.status))loginPolls=0;
                     if(loginPolls>0) {
                         if(url.startsWith("https://login.tailscale.com/a/")){
@@ -169,7 +189,15 @@ public final class MainActivity extends WakeUi {
     private void home() {
         Mesh.State net=Mesh.state;
         boolean ok=net.self!=null;
-        LinearLayout p=scroll("我的设备");gap(p,14);
+        LinearLayout content=scroll("我的设备");
+        LinearLayout p=content,access=content;
+        if(getResources().getConfiguration().screenWidthDp>=760){
+            LinearLayout panels=row();panels.setGravity(Gravity.TOP);
+            p=column();access=column();
+            panels.addView(p,weight());gap(panels,18);panels.addView(access,weight());
+            content.addView(panels,FILL,WRAP);
+        }
+        gap(p,14);
         LinearLayout c=card(p),info=row();
         ImageView device=icon(R.drawable.phone,BLUE,44);pad(device,10,10);device.setBackground(shape(SOFT,11,0));
         info.addView(device);gap(info,12);
@@ -188,13 +216,14 @@ public final class MainActivity extends WakeUi {
         LinearLayout state=row();state.addView(local,weight());
         state.addView(button(ok?"管理网络":net.status.equals("NeedsLogin")?"打开登录页":"登录并连接",ok?2:1,this::account));c.addView(state);
         if(!ok) {
-            section(p,"只需要 WebNet");c=card(p);
+            section(access,"只需要 WebNet");c=card(access);
             c.addView(text("连接你的手机和电脑",17,INK,true));gap(c,8);
             c.addView(hint("登录会打开 Tailscale 官方网页。完成后返回，已连接的设备会出现在这里。"));gap(c,15);
             rule(c);gap(c,14);
             c.addView(text("远程控制",15,INK,true));gap(c,5);
             c.addView(hint("点击、拖动和滚动。每次询问，或仅对指定设备免确认。"));gap(c,15);
             c.addView(text("文件互访",15,INK,true));gap(c,5);c.addView(hint("只读分享选定的文件夹，浏览图片和保存文件。"));
+            gap(c,12);c.addView(button("系统后台设置",0,this::backgroundSettings),FILL,WRAP);
             return;
         }
         section(p,"目标设备   ·   "+net.peers.size());c=card(p);
@@ -204,8 +233,8 @@ public final class MainActivity extends WakeUi {
         probe.addView(button("测试连接",2,this::probe));c.addView(probe);
         gap(c,8);
         pair(c,button("浏览文件",0,()->go(1)),button("请求控制",1,this::desktop));
-        remoteSettings(p);
-        gap(p,12);
+        remoteSettings(access);
+        gap(content,12);
     }
     private void probe(){
         if(probing)return;
@@ -301,15 +330,19 @@ public final class MainActivity extends WakeUi {
             gap(c,8);c.addView(hint("账号  webnet     /     本次访问码"));gap(c,6);
             TextView secret=text(code,24,BLUE,true);secret.setTypeface(android.graphics.Typeface.MONOSPACE);c.addView(secret);
             gap(c,16);c.addView(button("停止共享",3,()->stopService(new Intent(this,ShareService.class))),FILL,WRAP);
-            gap(p,15);p.addView(hint("在对方 WebNet 中填写以上信息。请只把访问码告诉对方，使用后及时停止共享。"));
+            gap(p,12);p.addView(hint(ShareService.direct?
+                "指定电脑可在「远程文件」直接点「连接」，访问码留空。旧版仍可输入上方访问码。":
+                "电脑选中这部手机，打开「远程文件」，填入访问码后点「连接」。"));
+            gap(p,9);p.addView(hint("切到后台或划掉界面仍会共享，可从通知栏停止。"));
         } else {
             section(p,"允许访问的设备");
             LinearLayout c=card(p);target(c);gap(c,9);
-            c.addView(hint("只允许选定的设备 读取所选文件夹及其子目录，访问码每次重新生成。"));
+            c.addView(hint("仅向这台设备只读共享一个文件夹。切到后台或划掉应用后，通知栏可停止共享。"));
             section(p,"共享范围");c=card(p);
             c.addView(text(tree==null?"尚未选择文件夹":label,16,INK,true));gap(c,8);
             c.addView(hint("请在系统选择器中选择本地子文件夹。隐藏项将被跳过。"));gap(c,13);
             pair(c,button("选择文件夹",0,this::pick),button("开启只读共享",1,this::confirmShare));
+            gap(p,14);p.addView(hint("连接电脑时可选「仅凭设备连接」，只对本次共享生效。远控权限不能用于读取文件。"));
         }
     }
     private void pick(){
@@ -317,13 +350,19 @@ public final class MainActivity extends WakeUi {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),PICK);
         }catch(Exception e){fail(e);}
     }
+    private boolean grantDirect;
     private void confirmShare(){
         try {
-            Tunnel.check(peer,peerId);
+            Tunnel t=Tunnel.check(peer,peerId);
             if(tree==null){pick();return;}
+            Uri folder=tree;
+            CheckBox direct=new CheckBox(this);direct.setText("仅凭设备连接（指定电脑可免填访问码）");
+            direct.setTextSize(14);direct.setTextColor(INK);direct.setChecked(false);
+            LinearLayout settings=column();pad(settings,16,6);settings.addView(direct);
             new AlertDialog.Builder(this).setTitle("确认只读共享")
-                .setMessage("允许 "+peer+" 读取「"+label+"」及其子目录？\n请确认这是受信任设备。")
-                .setPositiveButton("开启",(d,i)->{
+                .setMessage("允许 "+t.target.name+" ("+peer+") 读取「"+label+"」及其子目录？\n\n划掉 WebNet 后仍会共享，点通知中的「停止共享」可立即关闭。")
+                .setView(settings).setPositiveButton("开启",(d,i)->{
+                    approvedFolder=t;approvedUri=folder;grantDirect=direct.isChecked();
                     if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
                         requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},PERMISSION);
                     else startSharing();
@@ -331,16 +370,26 @@ public final class MainActivity extends WakeUi {
         }catch(Exception e){fail(e);}
     }
     private void startSharing(){
+        Tunnel t=approvedFolder;Uri folder=approvedUri;
+        approvedFolder=null;approvedUri=null;
         try{
-            Tunnel.check(peer,peerId);
-            Intent start=new Intent(this,ShareService.class).setData(tree).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                .putExtra("peerId",peerId).putExtra("peer",peer).putExtra("label",label);
+            if(t==null || !t.network.equals(Tunnel.check(peer,peerId).network) || !t.target.ip.equals(peer) ||
+               folder==null || !folder.equals(tree))throw new IOException("设备或目录已变化，请重新确认。");
+            if(!getSystemService(NotificationManager.class).areNotificationsEnabled())throw new IOException("请允许共享通知，方便随时停止。");
+            // The service needs a temporary read grant for the selected tree and
+            // its children when Android removes the picker Activity's task.
+            Intent start=new Intent(this,ShareService.class).setData(folder)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+                .putExtra("peerId",peerId).putExtra("peer",peer).putExtra("label",label)
+                .putExtra("network",t.network).putExtra("direct",grantDirect);
             startForegroundService(start);remember(peer);
         }catch(Exception ex){fail(ex);}
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] result) {
         super.onRequestPermissionsResult(request,permissions,result);
-        if(request==PERMISSION && tree!=null)startSharing();
+        if(request!=PERMISSION)return;
+        if(result.length>0 && result[0]==PackageManager.PERMISSION_GRANTED)startSharing();
+        else {approvedFolder=null;approvedUri=null;message("未开启共享，需要先允许通知。",true);}
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
@@ -361,13 +410,13 @@ public final class MainActivity extends WakeUi {
         LinearLayout c=card(p);c.addView(hint("在手机和电脑的 WebNet 中登录同一 Tailscale 账号。内置网络只供 WebNet 使用，选择以 webnet- 开头的设备即可。"));
         gap(c,9);c.addView(button("网络与登录",0,this::account),FILL,WRAP);
         section(p,"02   远控与信任");c=card(p);
-        c.addView(hint("被控端开启接入后，首次请求可选择仅本次或信任该设备。信任只免去 WebNet 内的询问，安卓仍会请求屏幕共享授权。接收点击和滑动需机主手动开启远程手势。"));
+        c.addView(hint("选择电脑并开启后台接入，再从通知查看请求。提前授权可让指定电脑在 10 分钟内直接连一次，锁屏或断开后需重新授权。手动开启远程手势后才能操作。控制电脑时点「全屏」收起工具栏，点顶部手柄恢复。"));
         gap(c,9);c.addView(button("撤销全部信任",0,()->revoke(true)),FILL,WRAP);
         section(p,"03   访问共享文件");c=card(p);
-        c.addView(hint("在共享端指定一台设备和一个文件夹，生成临时访问码。在另一端用账号 webnet 和端口 8787 浏览。也支持读取同一网络中的 Twig WebDAV 共享。"));
+        c.addView(hint("选定一台设备和一个文件夹，向对方提供本次访问码。仅凭设备连接需单独确认。后台接入与文件共享权限独立，通知栏可分别关闭。支持现有 Twig WebDAV 共享。"));
         section(p,"04   启动与唤醒");c=card(p);
         c.addView(hint("开机提醒只显示通知。唤醒电脑需要有线网卡支持网络唤醒。手机在外网时，请在家中另一台在线设备上为本机开启唤醒转发。"));
         gap(c,8);c.addView(button("启动与唤醒",0,()->go(4)),FILL,WRAP);
-        gap(p,16);p.addView(button("WebNet  2.1.0    ·    GitHub",2,()->browser("https://github.com/13115827885/WebNet")),FILL,WRAP);
+        gap(p,16);p.addView(button("WebNet  2.2.0    ·    GitHub",2,()->browser("https://github.com/13115827885/WebNet")),FILL,WRAP);
     }
 }

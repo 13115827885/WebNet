@@ -18,9 +18,11 @@ namespace WebNet {
         public string Route;
         public string Address { get { return (TailscaleIPs ?? new string[0]).FirstOrDefault(Net.IsTailIP); } }
         public string Name { get { return !string.IsNullOrWhiteSpace(HostName) ? HostName : Address; } }
+        public bool Android { get { return String.Equals(OS,"android",StringComparison.OrdinalIgnoreCase); } }
+        public bool WebNetName { get { return Name!=null && Name.StartsWith("webnet-",StringComparison.OrdinalIgnoreCase); } }
         public string Platform { get { return String.IsNullOrEmpty(OS)?"设备":
             (OS.ToLowerInvariant()=="ios"?"iOS":Char.ToUpperInvariant(OS[0])+OS.Substring(1)); } }
-        public string Symbol { get { return OS=="android" || OS=="iOS" || OS=="ios" ? "\uE8EA" : "\uE7F8"; } }
+        public string Symbol { get { return Android || OS=="iOS" || OS=="ios" ? "\uE8EA" : "\uE7F8"; } }
         public string Dot { get {return Online?"#17884B":"#ADB4BC";} }
         public override string ToString() { return Name + "    " + Address + (Online ? "" : "    · 离线"); }
     }
@@ -41,7 +43,7 @@ namespace WebNet {
         public List<Device> Devices {
             get {
                 return (Peer ?? new Dictionary<string,Device>()).Values.Where(d => d.Address != null)
-                    .OrderByDescending(d => d.Online).ThenByDescending(d=>d.Name.StartsWith("webnet-",StringComparison.OrdinalIgnoreCase)).ThenBy(d => d.Name).ToList();
+                    .OrderByDescending(d => d.WebNetName).ThenByDescending(d=>d.Online).ThenBy(d => d.Name).ToList();
             }
         }
         public bool Has(string local, Device remote) {

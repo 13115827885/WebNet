@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.webnetapp"
-    android:versionName="2.1.0" android:versionCode="20100">
+    android:versionName="2.2.0" android:versionCode="20200">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -18,7 +18,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <service android:name=".ShareService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="connectedDevice"/>
+        <service android:name=".AccessService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice"/>
+        <service android:name=".ShareService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice"/>
         <receiver android:name=".BootNotice" android:exported="false" android:enabled="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
@@ -27,7 +28,7 @@
         <service android:name=".WakeService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="connectedDevice"/>
         <activity android:name=".ViewerActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"/>
-        <service android:name=".ScreenService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="mediaProjection"/>
+        <service android:name=".ScreenService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaProjection"/>
         <service android:name=".GestureService" android:label="@string/gesture_name"
             android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

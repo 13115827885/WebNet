@@ -153,7 +153,7 @@
       <Button Name="Nav3" Style="{StaticResource soft}" Background="Transparent" BorderThickness="0" Padding="7,7">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE897;" FontSize="16"/><TextBlock Text="使用指南"/></StackPanel>
       </Button>
-      <TextBlock Text="v2.1.0" Style="{StaticResource hint}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"/>
+      <TextBlock Text="v2.2.0" Style="{StaticResource hint}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"/>
      </DockPanel>
     </StackPanel>
     <ListBox Name="Peer" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -291,7 +291,7 @@
        <Button Grid.Column="3" Name="Login" Height="36" VerticalAlignment="Bottom" Margin="10,0,0,0" Content="连接"/>
        <Button Grid.Column="4" Name="Preset" Height="36" VerticalAlignment="Bottom" Margin="10,0,0,0" Content="填入 Twig 配置" Style="{StaticResource soft}"/>
       </Grid>
-      <TextBlock Name="FileHint" Margin="0,8,0,0" Style="{StaticResource hint}" Text="WebNet 使用 webnet / 8787。使用 Twig 时请核对对方设置的账号和端口。"/>
+      <TextBlock Name="FileHint" Margin="0,8,0,0" Style="{StaticResource hint}" Text="在对方开启只读共享，填写访问码后连接。"/>
      </StackPanel>
     </Border>
     <Border Grid.Row="1" Margin="0,12,0,0" Style="{StaticResource card}" Padding="15">
@@ -358,14 +358,14 @@
      <Border Margin="0,14,0,0" Style="{StaticResource card}">
       <StackPanel>
        <TextBlock Style="{StaticResource h2}" Text="02   远控接入与免确认"/>
-       <TextBlock Style="{StaticResource hint}" Margin="0,6,0,12" Text="被控端开启接入后，可仅允许本次，或信任请求设备，后续免去应用内询问。接入只在本次运行生效。信任不影响安卓系统的录屏授权，手机要接收手势还需手动开启辅助功能。"/>
+       <TextBlock Style="{StaticResource hint}" Margin="0,6,0,12" Text="电脑控制手机时，先在手机选中本机，开启接入和通知。点「连接手机」后在手机通知中同意。也可先在手机点「提前授权一次」，允许共享整个屏幕，保持解锁，10 分钟内可直接连接一次。操作手机需另开「远程手势」。信任只免去 WebNet 内的询问。"/>
        <Button HorizontalAlignment="Left" Name="RevokeAll" Style="{StaticResource soft}" Content="撤销全部信任"/>
       </StackPanel>
      </Border>
      <Border Margin="0,14,0,0" Style="{StaticResource card}">
       <StackPanel>
        <TextBlock Style="{StaticResource h2}" Text="03   双向文件访问"/>
-       <TextBlock Style="{StaticResource hint}" Margin="0,6,0,0" Text="在共享端选择目标设备和文件夹，开启只读共享。在访问端选中对方，进入远程文件并填写访问码。访问码只在本次共享期间有效，也可读取同一网络内已有的 Twig WebDAV 共享。"/>
+       <TextBlock Style="{StaticResource hint}" Margin="0,6,0,0" Text="在共享端指定设备和文件夹，开启只读共享。在访问端选中对方，进入远程文件并填写访问码。若手机为这台电脑勾选「仅凭设备连接」，本次可直接连接。后台共享可从手机通知中停止。也可读取 Twig 的 WebDAV 共享。"/>
       </StackPanel>
      </Border>
     </StackPanel>

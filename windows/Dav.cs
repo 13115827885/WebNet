@@ -36,11 +36,12 @@ namespace WebNet {
             if(peer==null && (!IPAddress.IsLoopback(IPAddress.Parse(local)) || !IPAddress.IsLoopback(IPAddress.Parse(address))))
                 throw new IOException("请从 WebNet 设备列表中选择文件来源。");
             if (port<1 || port>65535) throw new ArgumentException("端口应在 1 到 65535 之间。");
-            if (String.IsNullOrWhiteSpace(user) || user.Contains(":") || String.IsNullOrEmpty(password))
+            bool byDevice=peer!=null && port==8787 && user=="webnet" && String.IsNullOrEmpty(password);
+            if (String.IsNullOrWhiteSpace(user) || user.Contains(":") || (!byDevice && String.IsNullOrEmpty(password)))
                 throw new ArgumentException("请填写有效账号和访问密码。");
             origin="http://"+IPAddress.Parse(address)+":"+port;
             source=IPAddress.Parse(local);
-            auth="Basic "+Convert.ToBase64String(Encoding.UTF8.GetBytes(user+":"+password));
+            auth=byDevice?"WebNet-Device":"Basic "+Convert.ToBase64String(Encoding.UTF8.GetBytes(user+":"+password));
         }
         internal static bool SafeName(string name) {
             return name.Length>0 && name.Length<=255 && !name.EndsWith(".") && !name.EndsWith(" ")
@@ -53,11 +54,16 @@ namespace WebNet {
                 throw new IOException("不支持的文件路径。");
             if(peer!=null) {
                 cancel.ThrowIfCancellationRequested();
-                var res=Mesh.Call(new{Op="dav",ID=peer.ID,IP=peer.Address,Local=source.ToString(),Port=port,Path=path,Auth=auth,List=list});
+                Status res;
+                try{res=Mesh.Call(new{Op="dav",ID=peer.ID,IP=peer.Address,Local=source.ToString(),Port=port,Path=path,Auth=auth,List=list});}
+                catch(IOException ex){
+                    if(!peer.Android || port!=8787 || !ex.Message.StartsWith("连接失败",StringComparison.Ordinal))throw;
+                    throw new IOException("未连接手机共享。请在手机「共享」选中本机和文件夹，开启只读共享，并确认通知仍在。",ex);
+                }
                 using(var input=new MeshStream(res))
                 using(cancel.Register(input.Dispose)) {
-                    if(res.Code==401)throw new IOException("账号或密码错误，请核对共享端的访问码。");
-                    if(res.Code==403)throw new IOException("对方未向此设备开放文件。");
+                    if(res.Code==401)throw new IOException(auth=="WebNet-Device"?"此共享需要访问码，请填写对方「共享」页的本次访问码。":"账号或密码错误，请核对共享端的访问码。");
+                    if(res.Code==403)throw new IOException(peer.Android?"手机未开放此目录或读取权限已失效，请重新选择文件夹并确认共享。":"对方未向此设备开放文件。");
                     if(res.Code==404)throw new IOException("文件不存在，或共享范围已更改。");
                     if(res.Code==507)throw new IOException("目录过大，请改选较小的目录。");
                     if(res.Code!=(list?207:200))throw new IOException("对方返回 HTTP "+res.Code+"。");

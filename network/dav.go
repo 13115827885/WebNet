@@ -15,9 +15,12 @@ import (
 // Send exactly one request through the already verified tsnet socket. No proxy,
 // automatic redirects, cookies or system DNS are involved.
 func (e *engine) dav(r request) (result, error) {
+	// The marker requests peer authentication from an opted-in WebNet
+	// share. It is never a credential, and never sent to a Twig port.
+	device := r.Port == filePort && r.ID != "" && r.Auth == "WebNet-Device"
 	if !strings.HasPrefix(r.Path, "/") || strings.HasPrefix(r.Path, "//") ||
 		strings.ContainsAny(r.Path, "\\?#\r\n") || len(r.Path) > 8192 ||
-		!strings.HasPrefix(r.Auth, "Basic ") || strings.ContainsAny(r.Auth, "\r\n") {
+		(!device && !strings.HasPrefix(r.Auth, "Basic ")) || strings.ContainsAny(r.Auth, "\r\n") {
 		return result{}, errors.New("路径或凭据无效。")
 	}
 	method := "GET"

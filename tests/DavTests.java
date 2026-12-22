@@ -36,6 +36,40 @@ public class DavTests {
         catch(IOException e){denied=e.getMessage().contains("账号");}
         check(denied,"reject wrong password");
     }
+    static int request(int port,String verb,String path,String auth)throws Exception {
+        try(Socket c=new Socket("127.0.0.1",port)){
+            c.setSoTimeout(4000);
+            String query=verb+" "+path+" HTTP/1.1\r\nHost: 127.0.0.1:"+port+"\r\nAuthorization: "+auth+
+                "\r\nDepth: 1\r\nContent-Length: 0\r\n\r\n";
+            c.getOutputStream().write(query.getBytes(StandardCharsets.US_ASCII));
+            String result=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.US_ASCII)).readLine();
+            if(result==null)throw new IOException("Missing DAV status");
+            return Integer.parseInt(result.split(" ")[1]);
+        }
+    }
+    static void deviceAccess(Entry root,String password)throws Exception {
+        String local="127.0.0.1",byDevice="WebNet-Device";
+        InetAddress loop=InetAddress.getByName(local);
+        java.util.concurrent.atomic.AtomicBoolean allow=new java.util.concurrent.atomic.AtomicBoolean(false);
+        try(DavServer s=new DavServer(root,local,local,password,new ServerSocket(0,4,loop),c->allow.get())){
+            int p=s.port();
+            check(request(p,"PROPFIND","/",byDevice)==401,"device marker not sufficient without owner consent");
+            allow.set(true);
+            check(request(p,"PROPFIND","/",byDevice)==207 && request(p,"GET","/hello.txt",byDevice)==200,"explicit device grant permits list and download");
+            check(request(p,"GET","/hello.txt",DavClient.basic("webnet","wrong"))==401,"incorrect code cannot silently fall back to device-only access");
+            check(request(p,"PUT","/hello.txt",byDevice)==405 && request(p,"DELETE","/hello.txt",byDevice)==405,"device access stays read only");
+            check(request(p,"GET","/%2e%2e/hello.txt",byDevice)==404,"device access cannot leave the selected tree");
+            allow.set(false);
+            check(request(p,"GET","/hello.txt",byDevice)==401 && request(p,"GET","/hello.txt",DavClient.basic("webnet",password))==200,
+                "revoking device access still permits valid codes");
+        }
+        Entry unavailable=new Entry("root",new Entry[0]){
+            public List<Entry> children(){throw new SecurityException("folder grant expired");}
+        };
+        try(DavServer s=new DavServer(unavailable,local,local,0,password)){
+            check(request(s.port(),"PROPFIND","/",DavClient.basic("webnet",password))==403,"folder permission denial has an actionable status");
+        }
+    }
     static void test(String[] args)throws Exception {
         check(MenuAim.protect(20,20,70,55,50,120,0,120,70) && MenuAim.protect(120,20,70,55,90,20,0,120,100),"diagonal menu intent");
         check(!MenuAim.protect(20,20,25,80,21,120,0,120,10) && !MenuAim.protect(20,20,70,55,80,120,0,120,50)
@@ -45,6 +79,7 @@ public class DavTests {
         check(!DavClient.safe("..") && !DavClient.safe("a/b") && !DavClient.safe("\\root"),"name policy");
         String pass="test-only";
         Entry root=new Entry("root",new Entry("文档 + 100%",new Entry("文件 #1.txt","Twig")),new Entry("hello.txt","WebNet-test"));
+        deviceAccess(root,pass);
         try(DavServer s=new DavServer(root,"127.0.0.1","127.0.0.1",0,pass)) {
             read(s.port(),pass);
             if(args.length>0) {

@@ -20,6 +20,7 @@ final class DavServer implements Closeable {
     private final ServerSocket listener;
     private final Node root;
     private final String peer,auth,host;
+    private final java.util.function.Predicate<Socket> verified;
     private final Set<Socket> active=Collections.synchronizedSet(new HashSet<>());
     private final ExecutorService workers=Executors.newFixedThreadPool(4);
     private volatile boolean closed;
@@ -32,6 +33,10 @@ final class DavServer implements Closeable {
         return new ServerSocket(port,6,ip);
     }
     DavServer(Node root,String address,String peer,String code,ServerSocket endpoint)throws IOException {
+        this(root,address,peer,code,endpoint,s->false);
+    }
+    DavServer(Node root,String address,String peer,String code,ServerSocket endpoint,java.util.function.Predicate<Socket> verified)throws IOException {
+        this.verified=verified;
         this.root=root;this.peer=peer;
         auth=DavClient.basic("webnet",code);
         listener=endpoint;
@@ -87,7 +92,9 @@ final class DavServer implements Closeable {
         if(!host.equals(h.get("host")) || h.containsKey("transfer-encoding")){status(out,"400 Bad Request",0,"");return;}
         String allowed="Allow: OPTIONS, HEAD, GET, PROPFIND\r\nDAV: 1\r\n";
         if("OPTIONS".equals(req[0])){status(out,"200 OK",0,allowed);return;}
-        if(!MessageDigest.isEqual(auth.getBytes(StandardCharsets.UTF_8),h.getOrDefault("authorization","").getBytes(StandardCharsets.UTF_8))) {
+        String method=h.getOrDefault("authorization","");
+        boolean byDevice="WebNet-Device".equals(method) && verified.test(s);
+        if(!byDevice && !MessageDigest.isEqual(auth.getBytes(StandardCharsets.UTF_8),method.getBytes(StandardCharsets.UTF_8))) {
             status(out,"401 Unauthorized",0,"WWW-Authenticate: Basic realm=\"WebNet\", charset=\"UTF-8\"\r\n");return;
         }
         if(!"PROPFIND".equals(req[0]) && !"GET".equals(req[0]) && !"HEAD".equals(req[0])) {
@@ -97,6 +104,10 @@ final class DavServer implements Closeable {
         if(len<0 || len>65536){status(out,"413 Payload Too Large",0,"");return;}
         if(h.containsKey("expect"))out.write("HTTP/1.1 100 Continue\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
         for(int i=0;i<len;i++)if(in.read()<0)return;
+        try { serve(out,req,h); }
+        catch(SecurityException e){status(out,"403 Forbidden",0,"");}
+    }
+    private void serve(OutputStream out,String[] req,Map<String,String> h)throws IOException {
         Node node=resolve(req[1]);
         if(node==null){status(out,"404 Not Found",0,"");return;}
         if("PROPFIND".equals(req[0])) {

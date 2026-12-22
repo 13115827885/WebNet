@@ -68,6 +68,7 @@ type listener struct {
 	net.Listener
 	port           int
 	local, allowed string
+	key, ip        string
 }
 
 type pipe struct {
@@ -389,7 +390,12 @@ func (e *engine) listenInternal(r request) (result, error) {
 		return result{}, gone
 	}
 	h := int(sequence.Add(1))
-	e.listeners[h] = &listener{l, r.Port, r.Local, r.ID}
+	entry := &listener{Listener: l, port: r.Port, local: r.Local, allowed: r.ID}
+	if r.ID != "" {
+		entry.key = grantKey(s.Self, s.Peer[r.ID])
+		entry.ip = r.IP
+	}
+	e.listeners[h] = entry
 	return result{Handle: h}, nil
 }
 
@@ -430,7 +436,7 @@ func (e *engine) accept(h int) (result, error) {
 			continue
 		}
 		d, k, err := e.resolve(addr, l.allowed, l.local)
-		if err != nil {
+		if err != nil || (l.allowed != "" && (k != l.key || addr != l.ip)) {
 			c.Close()
 			continue
 		}

@@ -16,8 +16,8 @@ using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("WebNet")]
 [assembly: AssemblyDescription("WebNet 设备互联")]
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
 
 namespace WebNet {
     internal sealed partial class App {
@@ -66,7 +66,7 @@ namespace WebNet {
             var p=Peer;
             Label("Title").Text=page==3?"使用指南":p==null?(here==null?"欢迎使用 WebNet":"选择设备"):p.Name;
             Label("PeerIcon").Text=page==3?"\uE897":p==null?"\uE772":p.Symbol;
-            Label("PeerState").Text=page==3?"WebNet   /   2.1.0":p==null?(here==null?"一个应用，连接设备、远程控制和访问文件。":"选择左侧设备即可开始。"):p.Online?"●  在线":"●  离线";
+            Label("PeerState").Text=page==3?"WebNet   /   2.2.0":p==null?(here==null?"一个应用，连接设备、远程控制和访问文件。":"选择左侧设备即可开始。"):p.Online?"●  在线":"●  离线";
             Label("PeerState").Foreground=Color(page!=3 && p!=null && p.Online?"#0B7A40":"#59626D");
             Label("PeerInfo").Text=page==3 || p==null?"":"     ·     "+p.Platform+"     ·     "+p.Address+(String.IsNullOrEmpty(p.Route)?"":"     ·     "+p.Route);
             Btn("CopyPeer").Visibility=page>=3?Visibility.Collapsed:Visibility.Visible;
@@ -84,6 +84,8 @@ namespace WebNet {
             Label("IntroTitle").Text=here==null?"连接你的设备":"等待另一台设备加入";
             Label("IntroText").Text=here==null?"首次使用将打开 Tailscale 官方登录页。无需安装其他应用。":"在另一台设备上打开 WebNet，使用同一账号登录。";
             Btn("Join").Content=here==null?"登录并连接":"刷新设备";
+            if(!ready || !p.Online)Label("Latency").Text="";
+            FileHelp();
             RemoteControls();
         }
         void Search() {
@@ -114,6 +116,7 @@ namespace WebNet {
             Click("Connect",Connect); Click("Refresh",()=>Refresh(false));
             Click("Choose",Pick); Click("StartShare",BeginShare); Click("StopShare",()=>Stop("已停止共享，原访问码已失效。"));
             Click("Preset",Preset); Click("Login",Login);
+            Box("Port").TextChanged+=(s,e)=>FileHelp();Box("User").TextChanged+=(s,e)=>FileHelp();
             Secret.KeyDown+=(s,e)=>{if(e.Key==Key.Enter && pending==null && dav==null) Login();};
             Click("Up",()=>Navigate(current.Substring(0,current.TrimEnd('/').LastIndexOf('/')+1)));
             Click("Save",Save); Click("View",View);
@@ -304,6 +307,13 @@ namespace WebNet {
             Label("Incoming").Text="共享已关闭";Label("ShareCode").Text="";
             Label("ShareAddress").Text="开启后，在另一台设备的 WebNet 中填写这里的连接信息。";
             Controls();Say(msg);
+        }
+        void FileHelp() {
+            bool webnet=Box("Port").Text=="8787" && Box("User").Text.Trim()=="webnet";
+            var p=Peer;
+            Label("FileHint").Text=!webnet?"使用 Twig 时请核对对方设置的端口、账号和密码。":
+                p!=null && p.Android?"先在手机「共享」选择这台电脑和文件夹。勾选「仅凭设备连接」后访问码可留空，否则请填本次访问码。":
+                "先在对方开启只读共享，再填写本次访问码。WebNet 默认账号 webnet，端口 8787。";
         }
         void Preset() {
             bool twig=Box("Port").Text!="8080";

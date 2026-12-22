@@ -55,6 +55,21 @@ function Test-WebNetRelease([string]$Version) {
     if($Matches[2] -ne $Version){throw 'Android version mismatch'}
     $abi=$badging | Where-Object {$_ -like 'native-code:*'}
     foreach($arch in 'arm64-v8a','armeabi-v7a','x86_64'){if($abi -notlike "*'$arch'*"){throw "Missing Android ABI $arch"}}
+    if([version]$Version -ge [version]'2.2.0'){
+        $manifestText=(& "$BuildTools\aapt2.exe" dump xmltree --file AndroidManifest.xml $apk) -join [Environment]::NewLine
+        if($LASTEXITCODE -or $manifestText -match 'webnetapp[.](lab|preview)'){throw 'Unexpected Android manifest'}
+        $services=$manifestText -split 'E: service ' | ForEach-Object {($_ -split '\r?\n\s+E: ')[0]}
+        foreach($service in 'AccessService','ShareService','ScreenService'){
+            $block=@($services | Where-Object {$_.Contains('.'+$service+'"')})
+            $type=if($service -eq 'ScreenService'){'20'}else{'10'}
+            if($block.Length -ne 1 -or $block[0] -notmatch 'stopWithTask\([^)]+\)=false' -or
+               $block[0] -notmatch 'exported\([^)]+\)=false' -or
+               $block[0] -notmatch "foregroundServiceType\([^)]+\)=0x0*$type\b"){
+                throw "Incorrect Android service type, visibility or lifetime for $service"
+            }
+        }
+        Write-Output "PASS  $Version private access, sharing and screen foreground services" | Out-Host
+    }
     $signature=& "$Jdk\bin\java.exe" --enable-native-access=ALL-UNNAMED -jar "$BuildTools\lib\apksigner.jar" verify --verbose --print-certs $apk
     if($LASTEXITCODE -or !($signature -match 'Verified using v2 scheme .*true') -or !($signature -match 'Verified using v3 scheme .*true')){
         throw 'Release APK signature verification failed'

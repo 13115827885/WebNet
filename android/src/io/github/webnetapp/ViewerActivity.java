@@ -1,5 +1,7 @@
 package io.github.webnetapp;
 
+import android.app.AlertDialog;
+import android.content.pm.ActivityInfo;
 import android.graphics.*;
 import android.os.*;
 import android.view.*;
@@ -11,54 +13,198 @@ public final class ViewerActivity extends Ui {
     private volatile Mesh.SocketLink stream;
     private volatile boolean done;
     private final BlockingQueue<byte[]> actions=new ArrayBlockingQueue<>(18);
-    private RemoteImage picture;
-    private TextView info,name;
-    private LinearLayout controls;
+    private RemoteCanvas picture;
+    private TextView name,info,caption;
+    private View indicator,handle,top,controls;
+    private LinearLayout tools;
+    private Button direct,track,rotate,full;
     private final Handler main=new Handler(Looper.getMainLooper());
     private int mode;
+    private boolean fullscreen,landscape,hasFrame;
 
     @Override void go(int index){finish();}
     @Override void menuAction(int g,int a){}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_SECURE);
+        Window window=getWindow();
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_SECURE);
+        if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
+        root=new FrameLayout(this);
+        root.setBackgroundColor(0xff111720);
+        if(Build.VERSION.SDK_INT>=30){
+            window.setDecorFitsSystemWindows(false);
+            window.setNavigationBarContrastEnforced(false);
+            root.setOnApplyWindowInsetsListener((v,insets)->{
+                Insets i=insets.getInsets(WindowInsets.Type.displayCutout()|(fullscreen?0:WindowInsets.Type.systemBars()));
+                v.setPadding(i.left,i.top,i.right,i.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }else{
+            window.setStatusBarColor(0xff111720);
+            window.getDecorView().setSystemUiVisibility(0);
+        }
         LinearLayout layout=column();
-        layout.setBackgroundColor(0xff10191f);
-        if(Build.VERSION.SDK_INT>=30)layout.setOnApplyWindowInsetsListener((v,insets)->{
-            Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-            v.setPadding(i.left,i.top,i.right,i.bottom);return WindowInsets.CONSUMED;
-        });
-        LinearLayout top=row();pad(top,12,8);top.setBackgroundColor(WHITE);
-        name=text("WebNet",17,INK,true);line(name);top.addView(name,weight());top.addView(button("断开",3,this::finish));
-        layout.addView(top,FILL,WRAP);
-        picture=new RemoteImage();layout.addView(picture,new LinearLayout.LayoutParams(FILL,0,1));
-        info=text("正在连接…",14,WHITE,false);pad(info,15,9);layout.addView(info,FILL,WRAP);
-        controls=row();pad(controls,10,7);controls.setBackgroundColor(WHITE);controls.setVisibility(View.GONE);
-        layout.addView(controls,FILL,WRAP);setContentView(layout);
+        root.addView(layout,FILL,FILL);
+        top=titleBar();layout.addView(top,FILL,WRAP);
+        FrameLayout stage=new FrameLayout(this);
+        picture=new RemoteCanvas(this);stage.addView(picture,FILL,FILL);
+        info=text("正在连接…",15,0xffe3eaf2,false);info.setGravity(Gravity.CENTER);pad(info,26,10);
+        stage.addView(info,new FrameLayout.LayoutParams(FILL,WRAP,Gravity.CENTER));
+        layout.addView(stage,new LinearLayout.LayoutParams(FILL,0,1));
+        controls=controlBar();
+        controls.setVisibility(View.GONE);
+        layout.addView(controls,FILL,WRAP);
+        handle=restoreHandle();
+        root.addView(handle,new FrameLayout.LayoutParams(dp(76),dp(48),Gravity.TOP|Gravity.CENTER_HORIZONTAL));
+        handle.setVisibility(View.GONE);
+        setContentView(root);
+        if(Build.VERSION.SDK_INT>=30)window.getInsetsController().setSystemBarsAppearance(0,
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
         try {
             Tunnel target=Tunnel.check(getIntent().getStringExtra("peer"),getIntent().getStringExtra("id"));
             name.setText(target.target.name);
             new Thread(()->request(target),"webnet-viewer").start();
-        }catch(Exception ex){info.setText(ex.getMessage());}
+        }catch(Exception ex){ended(ex.getMessage());}
     }
-    private void toolbar(int reply){
+    private View titleBar(){
+        LinearLayout bar=row();pad(bar,12,4);bar.setBackgroundColor(WHITE);
+        indicator=new View(this);indicator.setBackground(shape(0xff8797aa,5,0));
+        bar.addView(indicator,dp(9),dp(9));gap(bar,10);
+        LinearLayout titles=column();
+        name=text("WebNet",15,INK,true);line(name);titles.addView(name);
+        gap(titles,2);
+        caption=text("等待连接",12,MUTED,false);line(caption);titles.addView(caption);
+        bar.addView(titles,weight());gap(bar,5);
+        full=tool("全屏",this::toggleTools);
+        full.setVisibility(View.GONE);full.setTextColor(BLUE);
+        full.setBackground(ripple(SOFT,8,0));
+        android.graphics.drawable.Drawable glyph=getDrawable(R.drawable.full_screen).mutate();
+        glyph.setBounds(0,0,dp(19),dp(19));glyph.setTint(BLUE);
+        full.setCompoundDrawables(glyph,null,null,null);full.setCompoundDrawablePadding(dp(5));
+        bar.addView(full);gap(bar,9);
+        Button leave=tool("断开",this::finish);
+        leave.setTextColor(ERROR);leave.setBackground(ripple(0xfffcecef,8,0));bar.addView(leave);
+        return bar;
+    }
+    private View controlBar(){
+        HorizontalScrollView sc=new HorizontalScrollView(this);
+        sc.setFillViewport(true);sc.setHorizontalScrollBarEnabled(false);sc.setBackgroundColor(WHITE);
+        tools=row();tools.setGravity(Gravity.CENTER);pad(tools,8,5);
+        sc.addView(tools,WRAP,WRAP);return sc;
+    }
+    private View restoreHandle(){
+        FrameLayout touch=new FrameLayout(this);touch.setContentDescription("展开工具栏");
+        touch.setFocusable(true);touch.setOnClickListener(v->toggleTools());
+        ImageView arrow=icon(R.drawable.expand_bar,WHITE,24);
+        arrow.setBackground(shape(0xd524303e,14,0x55ffffff));pad(arrow,14,3);
+        FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(dp(56),dp(27),Gravity.CENTER_HORIZONTAL|Gravity.TOP);
+        position.topMargin=dp(5);touch.addView(arrow,position);
+        return touch;
+    }
+    private Button tool(String label,Runnable action){
+        Button b=button(label,2,action);line(b);b.setTextColor(INK);
+        b.setMinimumHeight(dp(48));b.setMinimumWidth(dp(48));pad(b,11,6);return b;
+    }
+    private void divider(){
+        gap(tools,6);
+        View line=new View(this);line.setBackgroundColor(LINE);
+        tools.addView(line,Math.max(1,dp(.7f)),dp(23));gap(tools,6);
+    }
+    private void connection(int reply){
         if(done)return;
-        mode=reply;
-        boolean pc=mode==RemoteWire.MOUSE;
-        info.setText(mode==RemoteWire.WATCH?"仅观看  ·  对方尚未开启手势权限":pc?
-            "单指点击或拖动，长按右键，双指缩放或移动":"点击或滑动，双指缩放或移动");
-        controls.setVisibility(View.VISIBLE);
-        if(pc){
-            controls.addView(button("上滚",0,()->picture.scroll(true)),weight());gap(controls,7);
-            controls.addView(button("下滚",0,()->picture.scroll(false)),weight());gap(controls,7);
-        }else if(reply==RemoteWire.TOUCH) {
-            controls.addView(button("返回",0,()->send(RemoteWire.BACK,0,0,0,0,0)),weight());gap(controls,7);
-            controls.addView(button("主屏幕",0,()->send(RemoteWire.HOME,0,0,0,0,0)),weight());gap(controls,7);
+        mode=reply;picture.connected(reply);
+        caption.setText("已连接 · 等待画面");info.setText("正在载入画面…");
+        if(reply==RemoteWire.MOUSE){
+            LinearLayout modes=row();modes.setBackground(shape(0xffeef1f5,9,0));pad(modes,2,2);
+            direct=tool("触控",()->usePad(false));
+            track=tool("触控板",()->usePad(true));
+            modes.addView(direct);modes.addView(track);tools.addView(modes);usePad(false);
+            divider();
+        }else if(reply==RemoteWire.TOUCH){
+            tools.addView(tool("返回",()->send(RemoteWire.BACK,0,0,0,0,0)));
+            tools.addView(tool("主屏幕",()->send(RemoteWire.HOME,0,0,0,0,0)));
+            divider();
         }
-        controls.addView(button("适合屏幕",2,()->picture.reset()),weight());
+        tools.addView(tool("适应",()->picture.fit(false)));
+        tools.addView(tool("铺满",()->picture.fit(true)));
+        if(getResources().getConfiguration().smallestScreenWidthDp<600){
+            rotate=tool("横屏",()->{
+                landscape=!landscape;
+                setRequestedOrientation(landscape?ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                rotate.setText(landscape?"自动":"横屏");
+            });
+            tools.addView(rotate);
+        }
+        if(mode==RemoteWire.MOUSE){
+            divider();
+            tools.addView(tool("右键",picture::rightClick));
+            tools.addView(tool("上滚",()->picture.scroll(true)));
+            tools.addView(tool("下滚",()->picture.scroll(false)));
+        }
+        divider();
+        ImageView help=icon(R.drawable.help_outline,MUTED,48);
+        help.setContentDescription("操作说明");pad(help,13,13);
+        help.setBackground(ripple(WHITE,8,0));help.setOnClickListener(v->instructions());
+        tools.addView(help);
     }
-    private void send(int op,int x,int y,int tx,int ty,int ms){
-        if(!done && mode!=0 && mode!=RemoteWire.WATCH)actions.offer(RemoteWire.command(op,x,y,tx,ty,ms));
+    private void usePad(boolean enabled){
+        picture.setPad(enabled);
+        for(Button b:new Button[]{direct,track}){
+            boolean on=(b==track)==enabled;
+            b.setSelected(on);b.setTextColor(on?BLUE:MUTED);
+            b.setBackground(ripple(on?WHITE:Color.TRANSPARENT,7,on?LINE:0));
+        }
+        if(hasFrame)caption.setText(enabled?"触控板 · 滑动定位，轻点单击":"直接触控 · 双指轻点收放工具栏");
+    }
+    private void instructions(){
+        String specific=mode==RemoteWire.MOUSE?
+            "触控  ·  单指轻点、拖动，长按右键。适应时双指上下滑动可滚动页面。\n\n触控板  ·  滑动移动指针，轻点单击。轻点两次并在第二次按住拖动可拖拽。\n\n":
+            mode==RemoteWire.WATCH?"仅观看  ·  对方尚未开放远程手势。\n\n":"单指轻点、滑动，底栏可返回或回到主屏幕。\n\n";
+        new AlertDialog.Builder(this).setTitle("操作说明").setMessage(specific+
+            "双指捏合缩放，放大后双指拖动画面。左右滑动底栏可查看更多操作。\n\n点「全屏」或双指轻点可隐藏两栏。点顶部浮标、画面外留白或按返回键可恢复。")
+            .setPositiveButton("知道了",null).show();
+    }
+    private void showFrame(Bitmap frame){
+        if(!hasFrame){
+            hasFrame=true;info.setVisibility(View.GONE);
+            caption.setText(mode==RemoteWire.MOUSE?"直接触控 · 双指轻点收放工具栏":
+                mode==RemoteWire.WATCH?"仅观看 · 对方尚未开启手势":"触控 · 双指轻点收放工具栏");
+            indicator.setBackground(shape(GREEN,5,0));controls.setVisibility(View.VISIBLE);full.setVisibility(View.VISIBLE);
+        }
+        picture.frame(frame);
+    }
+    void toggleTools(){if(hasFrame && !done)showTools(!fullscreen);}
+    private void showTools(boolean hide){
+        fullscreen=hide;
+        top.setVisibility(hide?View.GONE:View.VISIBLE);
+        controls.setVisibility(hide || !hasFrame?View.GONE:View.VISIBLE);
+        handle.setVisibility(hide?View.VISIBLE:View.GONE);
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController c=getWindow().getInsetsController();
+            if(c!=null){
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if(hide)c.hide(WindowInsets.Type.systemBars());else c.show(WindowInsets.Type.systemBars());
+            }
+            root.requestApplyInsets();
+        }else{
+            int flags=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            getWindow().getDecorView().setSystemUiVisibility(hide?flags:0);
+        }
+    }
+    @Override public void onBackPressed(){if(fullscreen)showTools(false);else finish();}
+    private void ended(String reason){
+        done=true;hasFrame=false;picture.frame(null);showTools(false);
+        full.setVisibility(View.GONE);indicator.setBackground(shape(0xff8797aa,5,0));
+        info.setText(reason==null?"连接已结束。":reason);info.setVisibility(View.VISIBLE);
+        caption.setText("未连接");
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    void send(int op,int x,int y,int tx,int ty,int ms){
+        if(!done && hasFrame && mode!=0 && mode!=RemoteWire.WATCH)actions.offer(RemoteWire.command(op,x,y,tx,ty,ms));
     }
     private void writer(Mesh.SocketLink io){
         try {
@@ -81,7 +227,7 @@ public final class ViewerActivity extends Ui {
             DataInputStream input=new DataInputStream(new BufferedInputStream(io.getInputStream(),65536));
             int reply=input.read();
             if(reply<1 || reply>3)throw new IOException("对方未允许此次控制或请求已超时。");
-            main.post(()->toolbar(reply));
+            main.post(()->connection(reply));
             new Thread(()->writer(io),"webnet-pointer").start();
             while(!done){
                 byte[] jpeg=RemoteWire.frame(input);
@@ -95,13 +241,13 @@ public final class ViewerActivity extends Ui {
                 Bitmap frame=BitmapFactory.decodeByteArray(jpeg,0,jpeg.length,opts);
                 if(frame==null)throw new IOException("无法显示远程画面。");
                 CountDownLatch rendered=new CountDownLatch(1);
-                main.post(()->{if(!done)picture.frame(frame);rendered.countDown();});
+                main.post(()->{try{if(!done)showFrame(frame);}finally{rendered.countDown();}});
                 if(!rendered.await(4,TimeUnit.SECONDS))break;
             }
         }catch(EOFException ignored){}catch(Exception e){reason=e.getMessage()==null?"无法连接对方设备。":e.getMessage();}
         finally{
             final String message=reason;
-            main.post(()->{if(!done){done=true;picture.frame(null);info.setText(message);controls.setVisibility(View.GONE);}});
+            main.post(()->{if(!done)ended(message);});
         }
     }
     private void disconnect(){
@@ -112,56 +258,4 @@ public final class ViewerActivity extends Ui {
     }
     @Override protected void onStop(){super.onStop();disconnect();if(!isFinishing())finish();}
     @Override protected void onDestroy(){disconnect();super.onDestroy();}
-
-    final class RemoteImage extends View {
-        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-        final RectF dest=new RectF();
-        private Bitmap frame;
-        private float zoom=1,offsetX,offsetY,previousSpan,previousX,previousY;
-        private int sx,sy,cx=5000,cy=5000;
-        private long time;
-        boolean pressing;
-        RemoteImage(){super(ViewerActivity.this);setContentDescription("远程屏幕");}
-        void reset(){zoom=1;offsetX=offsetY=0;invalidate();}
-        void frame(Bitmap img){frame=img;invalidate();}
-        void scroll(boolean up){send(up?RemoteWire.UP:RemoteWire.DOWN,cx,cy,cx,cy,0);}
-        @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){reset();}
-        @Override protected void onDraw(Canvas canvas){
-            if(frame==null)return;
-            float fit=Math.min(getWidth()/(float)frame.getWidth(),getHeight()/(float)frame.getHeight());
-            float w=fit*frame.getWidth()*zoom,h=fit*frame.getHeight()*zoom;
-            float maxX=Math.max(0,(w-getWidth())/2),maxY=Math.max(0,(h-getHeight())/2);
-            offsetX=Math.max(-maxX,Math.min(maxX,offsetX));offsetY=Math.max(-maxY,Math.min(maxY,offsetY));
-            float left=(getWidth()-w)/2+offsetX,top=(getHeight()-h)/2+offsetY;
-            dest.set(left,top,left+w,top+h);
-            canvas.drawBitmap(frame,null,dest,paint);
-        }
-        int map(float coordinate,float start,float size){return Math.max(0,Math.min(RemoteWire.SCALE,Math.round((coordinate-start)*RemoteWire.SCALE/size)));}
-        @Override public boolean onTouchEvent(MotionEvent e){
-            if(frame==null)return true;
-            int action=e.getActionMasked();
-            if(e.getPointerCount()>1){
-                pressing=false;
-                float x=(e.getX(0)+e.getX(1))/2,y=(e.getY(0)+e.getY(1))/2;
-                float span=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
-                if(action==MotionEvent.ACTION_MOVE && previousSpan>0){
-                    float next=Math.min(5,Math.max(1,zoom*span/previousSpan));
-                    offsetX=x-getWidth()/2f-(previousX-getWidth()/2f-offsetX)*next/zoom;
-                    offsetY=y-getHeight()/2f-(previousY-getHeight()/2f-offsetY)*next/zoom;
-                    zoom=next;invalidate();
-                }
-                previousSpan=span;previousX=x;previousY=y;return true;
-            }
-            if(action==MotionEvent.ACTION_CANCEL || !dest.contains(e.getX(),e.getY())){pressing=false;return true;}
-            int x=map(e.getX(),dest.left,dest.width()),y=map(e.getY(),dest.top,dest.height());
-            if(action==MotionEvent.ACTION_DOWN){sx=x;sy=y;pressing=true;time=e.getEventTime();}
-            if(action==MotionEvent.ACTION_UP && pressing){
-                pressing=false;cx=x;cy=y;
-                int ms=(int)Math.max(40,Math.min(1250,e.getEventTime()-time));
-                if(Math.abs(x-sx)+Math.abs(y-sy)<80){x=sx;y=sy;}
-                send(mode==RemoteWire.MOUSE && ms>=570 && x==sx && y==sy?RemoteWire.RIGHT:RemoteWire.DRAG,sx,sy,x,y,ms);
-            }
-            return true;
-        }
-    }
 }

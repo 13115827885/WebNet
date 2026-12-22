@@ -54,9 +54,9 @@ final class Mesh {
                 if(p!=null)peers.add(new Device(p));
             }
             peers.sort((a,b)->{
-                if(a.online!=b.online)return a.online?-1:1;
-                boolean x=a.name.startsWith("webnet-"),y=b.name.startsWith("webnet-");
+                boolean x=a.name.regionMatches(true,0,"webnet-",0,7),y=b.name.regionMatches(true,0,"webnet-",0,7);
                 if(x!=y)return x?-1:1;
+                if(a.online!=b.online)return a.online?-1:1;
                 return a.name.compareToIgnoreCase(b.name);
             });
         }

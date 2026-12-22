@@ -17,32 +17,42 @@ namespace WebNet {
         readonly BlockingCollection<byte[]> commands=new BlockingCollection<byte[]>(16);
         readonly Stopwatch clock=new Stopwatch();
         readonly TextBlock status;
+        readonly Button home,back;
         volatile bool done;
         int mode,x,y;
         bool pressing;
         public RemoteViewer(Window owner,MeshStream io) {
             stream=io;
             var panel=new DockPanel();
-            viewer=new Window{Owner=owner,Title="WebNet  ·  "+io.Peer.Name,Width=870,Height=680,MinWidth=560,MinHeight=420,
-                WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Brushes.Black,Content=panel};
+            bool phone=io.Peer.Android;
+            var area=SystemParameters.WorkArea;
+            viewer=new Window{Owner=owner,Title="WebNet  ·  "+io.Peer.Name,
+                Width=Math.Min(phone?560:930,area.Width),Height=Math.Min(phone?960:700,area.Height),
+                MinWidth=Math.Min(420,area.Width),MinHeight=Math.Min(340,area.Height),
+                WindowStartupLocation=phone?WindowStartupLocation.CenterScreen:WindowStartupLocation.CenterOwner,
+                Background=new SolidColorBrush(Color.FromRgb(17,23,32)),Content=panel};
             var head=new DockPanel{Background=Brushes.White,LastChildFill=true};
             DockPanel.SetDock(head,Dock.Top);panel.Children.Add(head);
-            Action<string,Action> add=(label,fn)=>{
+            Func<string,Action,Button> add=(label,fn)=>{
                 var b=new Button{Content=label,Padding=new Thickness(13,7,13,7),Margin=new Thickness(3,9,8,9),
                     Style=(Style)owner.FindResource(typeof(Button))};
-                DockPanel.SetDock(b,Dock.Right);b.Click+=(s,e)=>fn();head.Children.Add(b);
+                DockPanel.SetDock(b,Dock.Right);b.Click+=(s,e)=>fn();head.Children.Add(b);return b;
             };
-            add("结束控制",Close);
-            add("主屏幕",()=>{if(mode==RemoteWire.Touch)Send(RemoteWire.Home);});
-            add("返回",()=>{if(mode==RemoteWire.Touch)Send(RemoteWire.Back);});
-            status=new TextBlock{Text="正在等待对方授权…",Foreground=Brushes.Black,Margin=new Thickness(16,0,6,0),VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
+            add("断开",Close);
+            home=add("主屏幕",()=>{if(mode==RemoteWire.Touch)Send(RemoteWire.Home);});
+            back=add("返回",()=>{if(mode==RemoteWire.Touch)Send(RemoteWire.Back);});
+            home.Visibility=back.Visibility=Visibility.Collapsed;
+            status=new TextBlock{Text=phone?"正在连接手机。未提前授权时，请查看手机通知。":"正在等待对方授权…",
+                Foreground=Brushes.Black,Margin=new Thickness(16,5,6,5),VerticalAlignment=VerticalAlignment.Center,
+                TextWrapping=TextWrapping.Wrap};
             head.Children.Add(status);panel.Children.Add(canvas);
             viewer.KeyDown+=(s,e)=>{if(e.Key==Key.Escape)Close();};
             viewer.Closed+=(s,e)=>{done=true;commands.CompleteAdding();stream.Dispose();};
             canvas.MouseLeftButtonDown+=(s,e)=>{
-                if(mode==RemoteWire.Watch || !Locate(e.GetPosition(canvas),out x,out y))return;
+                if(mode==0 || mode==RemoteWire.Watch || !Locate(e.GetPosition(canvas),out x,out y))return;
                 pressing=true;canvas.CaptureMouse();clock.Restart();
             };
+            canvas.LostMouseCapture+=(s,e)=>pressing=false;
             canvas.MouseLeftButtonUp+=(s,e)=>{
                 if(!pressing)return;
                 pressing=false;canvas.ReleaseMouseCapture();
@@ -51,8 +61,9 @@ namespace WebNet {
             };
             canvas.MouseRightButtonUp+=(s,e)=>{
                 int tx,ty;
+                if(!Locate(e.GetPosition(canvas),out tx,out ty))return;
                 if(mode==RemoteWire.Touch) Send(RemoteWire.Back);
-                else if(mode==RemoteWire.Mouse && Locate(e.GetPosition(canvas),out tx,out ty))Send(RemoteWire.Right,tx,ty,tx,ty);
+                else if(mode==RemoteWire.Mouse)Send(RemoteWire.Right,tx,ty,tx,ty);
             };
             canvas.MouseWheel+=(s,e)=>{
                 int tx,ty;
@@ -68,9 +79,10 @@ namespace WebNet {
             double k=Math.Min(canvas.ActualWidth/src.PixelWidth,canvas.ActualHeight/src.PixelHeight);
             if(k<=0)return false;
             double w=src.PixelWidth*k,h=src.PixelHeight*k;
-            x=(int)((p.X-(canvas.ActualWidth-w)/2)*RemoteWire.Scale/w);
-            y=(int)((p.Y-(canvas.ActualHeight-h)/2)*RemoteWire.Scale/h);
-            return x>=0 && x<=RemoteWire.Scale && y>=0 && y<=RemoteWire.Scale;
+            double px=p.X-(canvas.ActualWidth-w)/2,py=p.Y-(canvas.ActualHeight-h)/2;
+            if(px<0 || py<0 || px>=w || py>=h)return false;
+            x=(int)Math.Round(px*RemoteWire.Scale/w);y=(int)Math.Round(py*RemoteWire.Scale/h);
+            return true;
         }
         void Send(int action,int x1=0,int y1=0,int x2=0,int y2=0,int ms=0) {
             if(!done && mode>0 && mode!=RemoteWire.Watch)commands.TryAdd(RemoteWire.Command(action,x1,y1,x2,y2,ms));
@@ -93,11 +105,12 @@ namespace WebNet {
                     return stream.ReadByte();
                 });
                 if(done)return;
-                if(reply<1 || reply>3)throw new IOException("对方未允许此次远控或请求已超时。");
+                if(reply<1 || reply>3)throw new IOException(stream.Peer.Android?
+                    "手机未授权、请求已过期或正在共享。请检查手机通知，保持解锁并允许共享整个屏幕。":"对方未允许此次远控或请求已超时。");
                 mode=reply;
-                status.Text=mode==RemoteWire.Watch?"仅观看  ·  对方未开启手势权限":mode==RemoteWire.Touch?"手机控制  ·  单击、拖动或滚动":"桌面控制  ·  单击、拖动或滚动";
-                var head=(DockPanel)((DockPanel)viewer.Content).Children[0];
-                head.Children[1].Visibility=head.Children[2].Visibility=mode==RemoteWire.Touch?Visibility.Visible:Visibility.Collapsed;
+                status.Text=mode==RemoteWire.Watch?"仅观看  ·  如需操作，请先断开并在手机开启「远程手势」":
+                    mode==RemoteWire.Touch?"手机控制  ·  点「主屏幕」离开 WebNet，右键返回，滚轮滑动":"桌面控制  ·  单击、拖动或滚动";
+                home.Visibility=back.Visibility=mode==RemoteWire.Touch?Visibility.Visible:Visibility.Collapsed;
                 commands.Add(RemoteWire.Command(RemoteWire.Alive));
                 var sender=Task.Run((Action)Transmit);
                 await Task.Run(()=>{
